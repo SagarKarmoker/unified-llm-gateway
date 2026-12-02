@@ -17,6 +17,7 @@ import { AdminController } from './admin/admin.controller';
 import { MockPaymentProvider, NowPaymentsProvider } from '@gateway/payments';
 import { PaymentService } from './payments/payments.service';
 import { ReconciliationService } from './admin/reconciliation.service';
+import { ProviderReconciliationService } from './payments/provider-reconciliation.service';
 import { PricingService } from './admin/pricing.service';
 import { SettingsService } from './admin/settings.service';
 import { PaymentsController } from './payments/payments.controller';
@@ -78,6 +79,12 @@ import type { LedgerPort } from '@gateway/ledger';
       provide: PAYMENT_PROVIDER,
       useFactory: () => {
         const env = readEnv();
+        if (env.PAYMENTS_PROVIDER === 'mock') {
+          return new MockPaymentProvider(env.MOCK_IPN_SECRET);
+        }
+        if (env.PAYMENTS_PROVIDER === 'nowpayments' && !(env.NOWPAYMENTS_API_KEY && env.NOWPAYMENTS_IPN_SECRET)) {
+          throw new Error('PAYMENTS_PROVIDER=nowpayments requires NOWPAYMENTS_API_KEY and NOWPAYMENTS_IPN_SECRET');
+        }
         if (env.NOWPAYMENTS_API_KEY && env.NOWPAYMENTS_IPN_SECRET) {
           return new NowPaymentsProvider({
             apiKey: env.NOWPAYMENTS_API_KEY,
@@ -95,8 +102,14 @@ import type { LedgerPort } from '@gateway/ledger';
         ledger: LedgerPort,
         provider: never,
         settings: SettingsService,
-      ) => new PaymentService(client as never, ledger, provider, settings),
+      ) => new PaymentService(client as never, ledger, provider, settings, readEnv().ALLOW_LIVE_PAYMENTS),
       inject: [DB_CLIENT, LEDGER, PAYMENT_PROVIDER, SettingsService],
+    },
+    {
+      provide: ProviderReconciliationService,
+      useFactory: (client: { pool: unknown }, provider: never) =>
+        new ProviderReconciliationService(client as never, provider),
+      inject: [DB_CLIENT, PAYMENT_PROVIDER],
     },
     {
       provide: ReconciliationService,

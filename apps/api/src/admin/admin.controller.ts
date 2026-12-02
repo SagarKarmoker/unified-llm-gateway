@@ -23,6 +23,7 @@ import {
 import { AdminService } from './admin.service';
 import { HoldReaper } from '../holds/hold-reaper';
 import { ReconciliationService } from './reconciliation.service';
+import { ProviderReconciliationService } from '../payments/provider-reconciliation.service';
 import { SettingsService } from './settings.service';
 
 @ApiTags('admin')
@@ -35,6 +36,7 @@ export class AdminController {
     private readonly reaper: HoldReaper,
     private readonly reconciliation: ReconciliationService,
     private readonly settings: SettingsService,
+    private readonly providerReconciliation: ProviderReconciliationService,
   ) {}
 
   @Get('overview')
@@ -114,6 +116,12 @@ export class AdminController {
   @ApiOperation({ summary: 'Run the internal money-path consistency check' })
   reconcile() {
     return this.reconciliation.run();
+  }
+
+  @Get('reconciliation/provider')
+  @ApiOperation({ summary: 'Read-only comparison of stored events against provider status' })
+  reconcileProvider() {
+    return this.providerReconciliation.run();
   }
 
   @Get('users/:id/ledger')

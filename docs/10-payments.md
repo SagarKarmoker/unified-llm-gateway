@@ -38,6 +38,20 @@ Rules:
 
 ---
 
+## 2.1 Credentials and the live-payment interlock
+
+- Sandbox and production keys are **different**. The sandbox base rejects a production key with
+  `403 INVALID_API_KEY`, and the production base rejects a sandbox key the same way.
+- `pnpm pay:check` performs a read-only probe and reports which base the configured key belongs to.
+  It creates nothing and prints no secret material.
+- `ALLOW_LIVE_PAYMENTS=true` is required before any invoice is created against a live base. Without
+  it, `POST /payments/intents` returns `403 forbidden` and no intent row is written. The flag stays
+  `false` on laptops and staging.
+- Real IPNs need a public HTTPS callback (`NOWPAYMENTS_IPN_URL`). Without it, invoices are still
+  created, but the provider has nowhere to deliver the event.
+- `GET /readyz` reports `paymentsEnvironment` (`mock` | `sandbox` | `live`) and
+  `livePaymentsAllowed`, so a misconfigured deployment is visible before the first top-up.
+
 ## 3. Gates
 
 | Stage | Requirement |

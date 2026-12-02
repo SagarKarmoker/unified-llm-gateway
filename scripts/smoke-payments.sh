@@ -12,6 +12,13 @@ trap 'rm -f "$COOKIE_JAR"' EXIT
 json() { python3 -c "import sys,json;d=json.load(sys.stdin);print(eval('d'+sys.argv[1]))" "$1"; }
 fail() { echo "FAIL: $1" >&2; exit 1; }
 
+ENVIRONMENT=$(curl -sS "$BASE_URL/readyz" | json "['checks']['paymentsEnvironment']")
+if [ "$ENVIRONMENT" != "mock" ]; then
+  echo "SKIP: payments provider is '$ENVIRONMENT'. Set PAYMENTS_PROVIDER=mock for the mock IPN flow,"
+  echo "      or use real sandbox credentials and a public IPN URL for a live run."
+  exit 0
+fi
+
 echo "1/7 signup"
 curl -sS -c "$COOKIE_JAR" -X POST "$BASE_URL/api/auth/sign-up/email" \
   -H 'content-type: application/json' \

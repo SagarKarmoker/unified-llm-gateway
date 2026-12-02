@@ -22,7 +22,8 @@
     "holds:reap": "tsx scripts/reap-holds.ts",
     "test:coverage": "vitest run --coverage",
     "compose:prod:up": "docker compose -f infra/docker/compose/docker-compose.prod.yml up -d --build",
-    "compose:prod:down": "docker compose -f infra/docker/compose/docker-compose.prod.yml down"
+    "compose:prod:down": "docker compose -f infra/docker/compose/docker-compose.prod.yml down",
+    "pay:check": "tsx scripts/check-nowpayments.ts"
   },
   "devDependencies": {
     "@gateway/contracts": "workspace:*",

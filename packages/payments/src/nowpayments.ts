@@ -14,10 +14,12 @@ export interface NowPaymentsConfig {
  */
 export class NowPaymentsProvider implements PaymentProviderPort {
   readonly id = 'nowpayments';
+  readonly environment: 'sandbox' | 'live';
   private readonly apiBase: string;
 
   constructor(private readonly config: NowPaymentsConfig) {
     this.apiBase = config.apiBase ?? 'https://api-sandbox.nowpayments.io/v1';
+    this.environment = this.apiBase.includes('sandbox') ? 'sandbox' : 'live';
   }
 
   async createInvoice(input: { intentId: string; amountMicro: bigint }): Promise<Invoice> {
@@ -44,7 +46,8 @@ export class NowPaymentsProvider implements PaymentProviderPort {
     return {
       id: body.id,
       amountMicro: input.amountMicro,
-      payAddress: body.pay_address ?? body.invoice_url ?? '',
+      payAddress: body.pay_address ?? '',
+      ...(body.invoice_url ? { invoiceUrl: body.invoice_url } : {}),
       expiresAt: body.expiration_estimate_date ?? new Date(Date.now() + 30 * 60_000).toISOString(),
     };
   }
@@ -56,6 +59,17 @@ export class NowPaymentsProvider implements PaymentProviderPort {
     } catch {
       return false;
     }
+  }
+
+  async getPayment(paymentId: string): Promise<{ status: string; paidMicro: bigint }> {
+    const response = await fetch(`${this.apiBase}/payment/${encodeURIComponent(paymentId)}`, {
+      headers: { 'x-api-key': this.config.apiKey },
+    });
+    if (!response.ok) {
+      throw new Error(`NowPayments payment lookup failed: ${response.status} ${await response.text()}`);
+    }
+    const body = (await response.json()) as { payment_status: string; price_amount: string | number };
+    return { status: body.payment_status, paidMicro: usdToMicro(String(body.price_amount)) };
   }
 
   normalizeEvent(rawBody: Buffer): NormalizedPaymentEvent {

@@ -21,6 +21,12 @@ describe('loadEnv', () => {
     expect(env.NOWPAYMENTS_IPN_SECRET).toBeUndefined();
   });
 
+  it('defaults the mock IPN secret when the placeholder is empty', () => {
+    const env = loadEnv({ ...base, MOCK_IPN_SECRET: '', NOWPAYMENTS_IPN_URL: '' });
+    expect(env.MOCK_IPN_SECRET).toBe('mock-ipn-secret');
+    expect(env.NOWPAYMENTS_IPN_URL).toBeUndefined();
+  });
+
   it('coerces numeric strings', () => {
     const env = loadEnv({ ...base, PORT: '8080', GATEWAY_MARGIN_BPS: '1500' });
     expect(env.PORT).toBe(8080);

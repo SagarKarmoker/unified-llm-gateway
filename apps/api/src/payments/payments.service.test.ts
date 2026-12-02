@@ -53,6 +53,63 @@ if (!url) {
     await pool.end();
   });
 
+  describe('invoice failure handling', () => {
+    it('marks the intent failed and returns 502 when the provider rejects the invoice', async () => {
+      const userId = await createUser();
+      const failing = {
+        id: 'flaky',
+        environment: 'sandbox' as const,
+        createInvoice: async () => {
+          throw new Error('403 INVALID_API_KEY');
+        },
+        verifyIpn: () => true,
+        normalizeEvent: () => ({}) as never,
+      };
+      const service = new PaymentService({ pool }, ledger, failing as never);
+
+      await expect(service.createIntent(userId, '5')).rejects.toMatchObject({
+        code: 'provider_unavailable',
+        httpStatus: 502,
+      });
+      const rows = await pool.query(
+        `SELECT status FROM payment_intents WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`,
+        [userId],
+      );
+      expect(rows.rows[0].status).toBe('failed');
+    });
+  });
+
+  describe('live-payment interlock', () => {
+    const liveProvider = {
+      id: 'nowpayments',
+      environment: 'live' as const,
+      createInvoice: async () => ({
+        id: `inv_live_${randomUUID()}`,
+        amountMicro: 5_000_000n,
+        payAddress: '',
+        expiresAt: 'x',
+      }),
+      verifyIpn: () => true,
+      normalizeEvent: () => ({}) as never,
+    };
+
+    it('refuses to create live invoices unless explicitly allowed', async () => {
+      const userId = await createUser();
+      const service = new PaymentService({ pool }, ledger, liveProvider as never, undefined, false);
+      await expect(service.createIntent(userId, '5')).rejects.toMatchObject({ code: 'forbidden' });
+      const rows = await pool.query(`SELECT 1 FROM payment_intents WHERE user_id = $1`, [userId]);
+      expect(rows.rows).toHaveLength(0);
+    });
+
+    it('creates the intent when live payments are allowed', async () => {
+      const userId = await createUser();
+      const service = new PaymentService({ pool }, ledger, liveProvider as never, undefined, true);
+      const intent = await service.createIntent(userId, '5');
+      expect(intent.provider).toBe('nowpayments');
+      expect(intent.externalId).toMatch(/^inv_live_/);
+    });
+  });
+
   describe('PaymentService', () => {
     it('creates a pending intent and an invoice', async () => {
       const userId = await createUser();

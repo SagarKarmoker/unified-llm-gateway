@@ -33,8 +33,21 @@ export const EnvSchema = z.object({
 
   NOWPAYMENTS_API_KEY: optionalString,
   NOWPAYMENTS_IPN_SECRET: optionalString,
-  MOCK_IPN_SECRET: z.string().min(1).default('mock-ipn-secret'),
-  NOWPAYMENTS_IPN_URL: z.string().url().optional(),
+  /** auto = NowPayments when credentials exist, otherwise the mock provider. */
+  PAYMENTS_PROVIDER: z.enum(['auto', 'mock', 'nowpayments']).default('auto'),
+  /** Safety interlock: real invoices are only created when this is explicitly true. */
+  ALLOW_LIVE_PAYMENTS: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
+  MOCK_IPN_SECRET: z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    z.string().min(1).default('mock-ipn-secret'),
+  ),
+  NOWPAYMENTS_IPN_URL: z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    z.string().url().optional(),
+  ),
   NOWPAYMENTS_API_BASE: z.string().url().default('https://api-sandbox.nowpayments.io/v1'),
 });
 

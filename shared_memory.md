@@ -35,12 +35,12 @@ evidence.
 
 | Field | Value |
 |---|---|
-| Milestone | M0/M1 complete, M2 ~60%, M3 ~60%, **M4 started** (deployable image, admin-tunable platform) |
-| Sprint | 1–3 complete (S3-1/3-2 partial by credentials); **Sprint 4 in progress**: settings+pricing and deployment done |
+| Milestone | M0/M1 complete, M2 ~60%, M3 ~70% (payments built, credentials pending), M4 started |
+| Sprint | 1–3 complete; Sprint 4: settings/pricing/deploy done; **S3-1 live run blocked on a valid sandbox key** |
 | Branch | `main` (trunk-based, PR per lane) |
 | Verified at | 2026-12-02, see §8 |
 | Billable traffic capable | **Yes, internally incl. top-ups** (mock payments); live NowPayments needs D11/D3 before public |
-| Environment | local: compose postgres :54320, redis :63790, api :3000; prod: single 4 GB VM compose (ADR-0007) |
+| Environment | local: compose postgres :54320, redis :63790, api :3000, `PAYMENTS_PROVIDER=mock`; prod: single 4 GB VM compose (ADR-0007) |
 
 **Honest state:** identity, tenancy and money storage are real and tested against Postgres. The
 gateway cannot serve a completion yet, so there is nothing to charge for. That is Sprint 2.
@@ -82,6 +82,8 @@ worktrees.
 | 2026-12-02 | **S1-E** `/console/me`, `/console/keys`, `/console/usage`, `/v1/credits/balance` | smoke shows 12.500000 after seed |
 | 2026-12-02 | **S1-F** compose verified on host ports 54320/63790, migration script, CI with Postgres+Redis services, `scripts/smoke.sh` | `ci.yml`, smoke PASS |
 | 2026-12-02 | ADR-0004..0006 (SWC metadata, Drizzle + SQL ledger, Better Auth + key split) | `docs/adr/` |
+| 2026-12-02 | **S3-2b** provider reconciliation: read-only status/amount diff per stored event, lookup errors, audit; admin endpoint | 5 stub tests |
+| 2026-12-02 | Payment safety: `ALLOW_LIVE_PAYMENTS` interlock, `PAYMENTS_PROVIDER` switch, failed invoice marks intent `failed` + returns 502, `/readyz` shows environment | 2 tests + live check |
 | 2026-12-02 | **S4-A/B** admin-editable settings + pricing rules in the billing path (ADR-0008), audit rows, 15 s cache | 6 tests + live limit change |
 | 2026-12-02 | **S4-C** single-VM deployment: `api.Dockerfile`, entrypoint migrations, prod compose with memory limits, ADR-0007 | compose config valid |
 | 2026-12-02 | Decisions closed: all countries, no tax handling, no refunds, no KYC, 4 GB VM, admin-settable pricing/limits | `docs/03-inception.md`, `docs/10-payments.md` |
@@ -100,7 +102,7 @@ worktrees.
 | 2026-12-02 | **S2-D** `@gateway/ratelimit` Redis token bucket (Lua, fail-open), `RateLimitGuard` on chat+models with headers | 6 tests; smoke burst rejects |
 | 2026-12-02 | **S2-A** `/v1/chat/completions`: estimate → hold → provider → settle → usage + audit, replay guard, charge capped at hold | 5 gateway tests + smoke charges 12.5 USD balance |
 
-Verification totals: **128 tests / 21 files**, coverage gate green (65/55/60/65), **6 projects typecheck clean**, 9-step end-to-end smoke PASS.
+Verification totals: **137 tests / 23 files**, coverage gate green (65/55/60/65), **6 projects typecheck clean**, 9-step end-to-end smoke PASS.
 
 ---
 
@@ -218,8 +220,8 @@ integrator.
 ### Sprint 3 (in progress)
 | ID | Item | Status | Evidence / blocker |
 |---|---|---|---|
-| S3-1 | NowPayments invoice + IPN (signature verify, replay-proof) | `partial` | verifier, credit-once, replay, mismatch review and mock invoice all tested; live `createInvoice` + sandbox run need D11 |
-| S3-2 | Reconciliation: internal money-path consistency check + review counts | `partial` | 4 DB tests + admin endpoint; provider-side payout diff needs D11 |
+| S3-1 | NowPayments invoice + IPN (signature verify, replay-proof) | `blocked` | code complete + tested with mocks/stubs; the configured key is **production-only** (sandbox returns 403), so a live invoice cannot be created against the sandbox base. `pnpm pay:check` diagnoses it |
+| S3-2 | Reconciliation: internal consistency + provider status comparison | `done` | 4 internal tests + 5 provider-diff tests; `GET /admin/reconciliation` and `/admin/reconciliation/provider` |
 | S3-3 | Admin API: providers/models/pricing, ledger inspection, adjustments | `done` | 6 DB tests |
 | S3-4 | Admin bootstrap + `AdminGuard` | `done` | smoke: 403 then 200 |
 | S3-5 | Hold reaper | `done` | 2 tests + admin endpoint |
@@ -315,13 +317,14 @@ credits) are used and flagged.
 | Command | Result | Date |
 |---|---|---|
 | `pnpm typecheck` | 6/6 projects clean (config, contracts, db, auth, ledger, providers, api) | 2026-12-02 |
-| `pnpm test:coverage` | 128 passed / 128, 21 files; coverage gate green | 2026-12-02 |
+| `pnpm test:coverage` | 137 passed / 137, 23 files; coverage gate green | 2026-12-02 |
 | `pnpm db:migrate` | 2 migrations applied; 13 tables, FKs + check constraints present | 2026-12-02 |
 | `./scripts/smoke.sh` | PASS (14 steps): signup → session → key → models → 401 → seed 12.5 → chat charged → usage → 429 burst → SSE stream billed → revoke → 401 | 2026-12-02 |
 | `GET /openapi.json` | 9 paths (chat + stream), bearer + cookie schemes; contract committed at `docs/requirements/contracts/openapi.json` | 2026-12-02 |
 | `GET /metrics` | Prometheus text: `http_requests_total`, `http_request_duration_ms`, `gateway_requests_total`, `gateway_charged_micro_total`, `gateway_tokens_total` | 2026-12-02 |
 | `pnpm compose:up` | postgres + redis healthy on 54320/63790 | 2026-12-02 |
-| `./scripts/smoke-payments.sh` | PASS (7 steps): intent → signed mock IPN → 5.000000 credited → replay no-op → forged sig 401 → mismatch review → reconciliation report | 2026-12-02 |
+| `./scripts/smoke-payments.sh` | PASS (7 steps) with `PAYMENTS_PROVIDER=mock`: intent → signed IPN → 5.000000 credited → replay no-op → forged sig 401 → mismatch review → reconciliation | 2026-12-02 |
+| `pnpm pay:check` | Configured key is rejected by the sandbox base and accepted by the production base → production-only key | 2026-12-02 |
 
 
 ---

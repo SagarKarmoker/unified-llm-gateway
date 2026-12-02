@@ -22,9 +22,15 @@ export class PaymentService {
     private readonly ledger: LedgerPort,
     private readonly provider: PaymentProviderPort,
     private readonly settings?: { get(): Promise<{ minTopupMicro: string }> },
+    private readonly allowLivePayments = false,
   ) {}
 
   async createIntent(userId: string, amountDecimal: string) {
+    if (this.provider.environment === 'live' && !this.allowLivePayments) {
+      throw new GatewayError('forbidden', 'Live payments are disabled on this deployment', {
+        hint: 'Set ALLOW_LIVE_PAYMENTS=true on the production VM, or point NOWPAYMENTS_API_BASE at sandbox',
+      });
+    }
     const amountMicro = usdToMicro(amountDecimal);
     const minimum = BigInt((await this.settings?.get())?.minTopupMicro ?? '1000000');
     if (amountMicro < minimum) {
@@ -40,7 +46,25 @@ export class PaymentService {
       [intentId, userId, amountMicro.toString(), this.provider.id],
     );
 
-    const invoice = await this.provider.createInvoice({ intentId, amountMicro });
+    let invoice;
+    try {
+      invoice = await this.provider.createInvoice({ intentId, amountMicro });
+    } catch (error) {
+      // Never leave a pending intent behind for a failed invoice: mark it failed, surface 502.
+      await this.db.pool.query(
+        `UPDATE payment_intents SET status = 'failed', updated_at = now() WHERE id = $1`,
+        [intentId],
+      );
+      console.error('payment_invoice_failed', {
+        provider: this.provider.id,
+        intentId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      throw new GatewayError('provider_unavailable', 'Payment provider unavailable', {
+        provider: this.provider.id,
+      });
+    }
+
     await this.db.pool.query(
       `UPDATE payment_intents SET external_id = $2, updated_at = now() WHERE id = $1`,
       [intentId, invoice.id],
@@ -52,6 +76,7 @@ export class PaymentService {
       externalId: invoice.id,
       amountMicro: amountMicro.toString(),
       payAddress: invoice.payAddress,
+      invoiceUrl: invoice.invoiceUrl,
       expiresAt: invoice.expiresAt,
     };
   }

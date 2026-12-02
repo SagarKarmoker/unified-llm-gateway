@@ -9,6 +9,7 @@ import type { Invoice, NormalizedPaymentEvent, PaymentProviderPort } from './typ
  */
 export class MockPaymentProvider implements PaymentProviderPort {
   readonly id = 'mock-payments';
+  readonly environment = 'mock' as const;
 
   constructor(private readonly secret = 'mock-ipn-secret') {}
 

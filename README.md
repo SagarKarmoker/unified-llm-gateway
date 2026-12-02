@@ -53,13 +53,21 @@ pnpm holds:reap 15
 # production-style stack on the 4 GB VM (ADR-0007)
 pnpm compose:prod:up
 
+# read-only check of NowPayments credentials (which base does this key belong to?)
+pnpm pay:check
+
+# PAYMENTS_PROVIDER=auto|mock|nowpayments (auto = nowpayments when credentials exist)
+# ALLOW_LIVE_PAYMENTS=true is required before a live invoice can be created
+
 # full end-to-end check
 ./scripts/smoke.sh
 ```
 
 ## Policies
 
-All countries accepted, no tax handling, **no refunds** (all top-ups final), **no KYC**. Margin and
+All countries accepted, no tax handling, **no refunds** (all top-ups final), **no KYC**.
+Live invoices require `ALLOW_LIVE_PAYMENTS=true` (off by default); `GET /readyz` shows the payment
+environment. Margin and
 rate limits are admin-editable at `/admin/settings`; per-model pricing is append-only at
 `/admin/pricing`.
 

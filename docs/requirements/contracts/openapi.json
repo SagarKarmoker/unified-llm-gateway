@@ -583,6 +583,26 @@
         ]
       }
     },
+    "/admin/reconciliation/provider": {
+      "get": {
+        "operationId": "AdminController_reconcileProvider",
+        "summary": "Read-only comparison of stored events against provider status",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/admin/users/{id}/ledger": {
       "get": {
         "operationId": "AdminController_ledger",
