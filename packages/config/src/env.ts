@@ -18,6 +18,10 @@ export const EnvSchema = z.object({
   DATABASE_URL: z.string().url(),
   REDIS_URL: z.string().url(),
 
+  BETTER_AUTH_SECRET: z.string().min(32).optional(),
+  BETTER_AUTH_URL: z.string().url().default('http://localhost:3000'),
+  TRUSTED_ORIGINS: z.string().default('http://localhost:5173'),
+
   GATEWAY_MARGIN_BPS: z.coerce.number().int().min(0).max(10_000).default(1000),
 
   NOWPAYMENTS_API_KEY: optionalString,

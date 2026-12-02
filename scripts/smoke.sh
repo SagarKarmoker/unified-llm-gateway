@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# End-to-end smoke: signup → session → key → guarded API → seeded balance → revoke.
+# Requires: api running on BASE_URL (default http://localhost:3000) and DATABASE_URL set.
+set -euo pipefail
+
+BASE_URL="${BASE_URL:-http://localhost:3000}"
+EMAIL="smoke+$(date +%s)@test.local"
+COOKIE_JAR="$(mktemp)"
+KEY_ID=""
+cleanup() { rm -f "$COOKIE_JAR"; }
+trap cleanup EXIT
+
+json() { python3 -c "import sys,json;d=json.load(sys.stdin);print(eval('d'+sys.argv[1]))" "$1"; }
+fail() { echo "FAIL: $1" >&2; exit 1; }
+
+echo "1/8 signup"
+SIGNUP=$(curl -sS -c "$COOKIE_JAR" -X POST "$BASE_URL/api/auth/sign-up/email" \
+  -H 'content-type: application/json' \
+  -d "{\"name\":\"Smoke\",\"email\":\"$EMAIL\",\"password\":\"correct-horse-battery\"}")
+USER_ID=$(echo "$SIGNUP" | json "['user']['id']") || fail "signup returned no user"
+[ -n "$USER_ID" ] || fail "signup returned empty user id"
+
+echo "2/8 session"
+ME=$(curl -sS -b "$COOKIE_JAR" "$BASE_URL/console/me")
+[ "$(echo "$ME" | json "['user']['id']")" = "$USER_ID" ] || fail "session does not match user"
+[ "$(echo "$ME" | json "['balance']['availableUsd']")" = "0.000000" ] || fail "expected zero balance"
+
+echo "3/8 create api key"
+KEY_JSON=$(curl -sS -b "$COOKIE_JAR" -X POST "$BASE_URL/console/keys" \
+  -H 'content-type: application/json' -d '{"name":"smoke"}')
+SECRET=$(echo "$KEY_JSON" | json "['secret']")
+KEY_ID=$(echo "$KEY_JSON" | json "['id']")
+[ -n "$SECRET" ] || fail "no secret returned"
+
+echo "4/8 guarded models"
+MODELS=$(curl -sS -H "authorization: Bearer $SECRET" "$BASE_URL/v1/models")
+echo "$MODELS" | grep -q 'mock/echo' || fail "mock model missing from /v1/models"
+
+echo "5/8 unauthenticated access is rejected"
+CODE=$(curl -sS -o /dev/null -w '%{http_code}' -H 'authorization: Bearer sk_ullm_bogusbogusbogus' "$BASE_URL/v1/models")
+[ "$CODE" = "401" ] || fail "expected 401, got $CODE"
+
+echo "6/8 seed credit"
+(cd "$(dirname "$0")/.." && pnpm seed:credit "$USER_ID" 12.5 >/dev/null) || fail "seed credit failed"
+BALANCE=$(curl -sS -H "authorization: Bearer $SECRET" "$BASE_URL/v1/credits/balance" | json "['availableUsd']")
+[ "$BALANCE" = "12.500000" ] || fail "expected 12.500000 balance, got $BALANCE"
+
+echo "7/8 usage endpoint"
+curl -sS -b "$COOKIE_JAR" "$BASE_URL/console/usage" | grep -q '"totals"' || fail "usage endpoint broken"
+
+echo "8/8 revoke key"
+curl -sS -o /dev/null -b "$COOKIE_JAR" -X DELETE "$BASE_URL/console/keys/$KEY_ID"
+CODE=$(curl -sS -o /dev/null -w '%{http_code}' -H "authorization: Bearer $SECRET" "$BASE_URL/v1/models")
+[ "$CODE" = "401" ] || fail "revoked key still works (got $CODE)"
+
+echo "PASS: smoke ok for $USER_ID"

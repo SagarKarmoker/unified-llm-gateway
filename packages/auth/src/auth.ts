@@ -1,0 +1,51 @@
+import { drizzleAdapter } from '@better-auth/drizzle-adapter';
+import { createDatabase } from '@gateway/db';
+import * as schema from '@gateway/db';
+import { betterAuth } from 'better-auth';
+
+const connectionString = process.env.DATABASE_URL;
+if (!connectionString) {
+  throw new Error('DATABASE_URL is required to initialise auth');
+}
+
+const { db } = createDatabase(connectionString, 5);
+
+/**
+ * Better Auth owns identity: users, sessions, accounts, verification.
+ * Our domain owns tenancy (`api_keys`, ledger). Role is set server-side only
+ * (`input: false`) so a signup payload can never grant admin.
+ */
+export const auth = betterAuth({
+  appName: 'Unified LLM Gateway',
+  baseURL: process.env.BETTER_AUTH_URL ?? 'http://localhost:3000',
+  secret: process.env.BETTER_AUTH_SECRET,
+  database: drizzleAdapter(db, { provider: 'pg', schema }),
+  emailAndPassword: {
+    enabled: true,
+    minPasswordLength: 12,
+  },
+  user: {
+    additionalFields: {
+      role: {
+        type: 'string',
+        required: false,
+        defaultValue: 'user',
+        input: false,
+      },
+    },
+  },
+  session: {
+    expiresIn: 60 * 60 * 24 * 7,
+    updateAge: 60 * 60 * 24,
+  },
+  advanced: {
+    defaultCookieAttributes: {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+    },
+  },
+  trustedOrigins: (process.env.TRUSTED_ORIGINS ?? 'http://localhost:5173').split(','),
+});
+
+export type Auth = typeof auth;

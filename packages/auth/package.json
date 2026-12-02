@@ -1,0 +1,18 @@
+{
+  "name": "@gateway/auth",
+  "version": "0.0.0",
+  "private": true,
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "scripts": { "typecheck": "tsc --noEmit" },
+  "dependencies": {
+    "@better-auth/drizzle-adapter": "^1.7.29",
+    "@gateway/db": "workspace:*",
+    "better-auth": "^1.7.29",
+    "drizzle-orm": "^0.45.4"
+  },
+  "devDependencies": {
+    "auth": "^1.7.29",
+    "dotenv": "^16.4.5"
+  }
+}

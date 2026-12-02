@@ -13,20 +13,49 @@ Sprint 0 (foundation). Nothing is billable or auth-guarded yet — see
 
 ```bash
 pnpm install
-cp .env.example .env
-pnpm compose:up      # postgres + redis
-pnpm test            # unit tests (no infra required)
+cp .env.example .env          # dev placeholders, no real secrets
+pnpm compose:up               # postgres :54320, redis :63790
+pnpm db:migrate               # apply packages/db/drizzle migrations
+pnpm test                     # unit + Postgres contract tests
 pnpm typecheck
-pnpm dev             # api on :3000, swagger at /docs
+pnpm dev                      # api on :3000, swagger at /docs
 ```
 
-Smoke check:
+Auth and API smoke (server running):
 
 ```bash
-curl -s localhost:3000/healthz
-curl -s localhost:3000/v1/models
-curl -s localhost:3000/readyz
+# signup, session cookie in cookie.jar
+curl -s -c cookie.jar -X POST localhost:3000/api/auth/sign-up/email \
+  -H 'content-type: application/json' \
+  -d '{"name":"Dev","email":"dev@test.local","password":"correct-horse-battery"}'
+
+curl -s -b cookie.jar localhost:3000/console/me
+
+# issue a key (secret is shown once)
+curl -s -b cookie.jar -X POST localhost:3000/console/keys \
+  -H 'content-type: application/json' -d '{"name":"laptop"}'
+
+curl -s -H "authorization: Bearer sk_ullm_..." localhost:3000/v1/models
+curl -s -H "authorization: Bearer sk_ullm_..." localhost:3000/v1/credits/balance
+
+# local top-up so the balance is non-zero
+pnpm seed:credit <user-id> 12.5
+
+# full end-to-end check
+./scripts/smoke.sh
 ```
+
+## Endpoints (today)
+
+| Surface | Route | Auth |
+|---|---|---|
+| ops | `GET /healthz`, `GET /readyz` | none |
+| identity | `/api/auth/*` (sign-up, sign-in, get-session, sign-out) | Better Auth |
+| console | `GET /console/me`, `GET/POST /console/keys`, `DELETE /console/keys/:id`, `GET /console/usage` | session cookie |
+| public | `GET /v1/models`, `GET /v1/credits/balance` | bearer API key + scope |
+
+Chat completions, streaming, metering-on-request and payments land in later sprints — the board in
+[`shared_memory.md`](./shared_memory.md) is authoritative.
 
 ## Layout
 

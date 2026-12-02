@@ -54,6 +54,9 @@ docs/
   adr/0001-money-representation.md
   adr/0002-append-only-ledger.md
   adr/0003-dev-runtime-and-build.md
+  adr/0004-swc-runtime-metadata.md
+  adr/0005-drizzle-and-sql-ledger.md
+  adr/0006-better-auth-and-api-keys.md
   01-overview.md              product, actors, scope, NFRs
   02-lifecycle.md             phases, gates, traceability
   03-inception.md             P0

@@ -188,9 +188,9 @@ Full version with attack trees: `docs/architecture/threat-model.md`.
 Any decision that is expensive to reverse gets an ADR in `docs/adr/NNNN-title.md` (use the
 [template](./appendix-a-templates.md#1-adr)). Mandatory ADRs before P3:
 
-1. ORM choice (Prisma vs. Drizzle) and migration tooling
+1. ORM choice (Prisma vs. Drizzle) and migration tooling → **decided: Drizzle + SQL migrations (ADR-0005)**
 2. Ledger model (append-only entries + holds vs. balance columns)
-3. Better Auth vs. custom auth; session strategy
+3. Better Auth vs. custom auth; session strategy → **decided: Better Auth sessions + own hashed API keys (ADR-0006)**
 4. Streaming implementation (proxy vs. passthrough; backpressure handling)
 5. Queue/worker tech (BullMQ + Redis vs. alternatives)
 6. Hosting target and managed Postgres/Redis choice

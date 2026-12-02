@@ -1,6 +1,8 @@
-import { Controller, Get, Inject } from '@nestjs/common';
+import { Controller, Get, Inject, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth } from '@nestjs/swagger';
 import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { ProviderRegistry } from '@gateway/providers';
+import { ApiKeyGuard, RequireScopes } from './keys/api-key.guard';
 import { PROVIDER_REGISTRY } from './tokens';
 
 interface ModelCard {
@@ -10,11 +12,14 @@ interface ModelCard {
 }
 
 @ApiTags('models')
+@ApiBearerAuth()
+@UseGuards(ApiKeyGuard)
 @Controller('v1')
 export class ModelsController {
   constructor(@Inject(PROVIDER_REGISTRY) private readonly registry: ProviderRegistry) {}
 
   @Get('models')
+  @RequireScopes('models')
   @ApiOperation({ summary: 'List models available to the caller (OpenAI-compatible shape)' })
   @ApiOkResponse({ description: 'Model list' })
   list(): { object: 'list'; data: ModelCard[] } {

@@ -13,11 +13,20 @@
     "typecheck": "pnpm -r typecheck",
     "verify": "pnpm typecheck && pnpm test",
     "compose:up": "docker compose -f infra/docker/compose/docker-compose.yml up -d",
-    "compose:down": "docker compose -f infra/docker/compose/docker-compose.yml down"
+    "compose:down": "docker compose -f infra/docker/compose/docker-compose.yml down",
+    "db:generate": "pnpm --filter @gateway/db db:generate",
+    "db:migrate": "pnpm --filter @gateway/db db:migrate",
+    "seed:credit": "tsx scripts/credit-user.ts"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
     "typescript": "^5.7.2",
-    "vitest": "^2.1.8"
+    "vitest": "^2.1.8",
+    "dotenv": "^16.4.5",
+    "@gateway/contracts": "workspace:*",
+    "@gateway/ledger": "workspace:*",
+    "@types/pg": "^8.11.10",
+    "pg": "^8.23.1",
+    "tsx": "^4.19.2"
   }
 }
