@@ -1,7 +1,7 @@
 # Unified LLM Gateway
 
 Unified, OpenAI-compatible gateway over multiple LLM providers with a prepaid credit ledger and
-crypto top-ups (NowPayments). See [`AGENTS.md`](./AGENTS.md) for the scope contract and
+crypto top-ups (NowPayments, mock provider locally until sandbox credentials exist). See [`AGENTS.md`](./AGENTS.md) for the scope contract and
 [`docs/index.md`](./docs/index.md) for the SDLC.
 
 ## Status
@@ -41,6 +41,15 @@ curl -s -H "authorization: Bearer sk_ullm_..." localhost:3000/v1/credits/balance
 # local top-up so the balance is non-zero
 pnpm seed:credit <user-id> 12.5
 
+# give a user the admin role (no self-service path by design)
+pnpm admin:grant dev@test.local
+
+# release holds older than 15 minutes
+pnpm holds:reap 15
+
+# top-up + IPN smoke (mock provider when NOWPAYMENTS_* is empty)
+./scripts/smoke-payments.sh
+
 # full end-to-end check
 ./scripts/smoke.sh
 ```
@@ -52,6 +61,8 @@ pnpm seed:credit <user-id> 12.5
 | ops | `GET /healthz`, `GET /readyz`, `GET /metrics` | none (`/metrics` should be network-restricted) |
 | identity | `/api/auth/*` (sign-up, sign-in, get-session, sign-out) | Better Auth |
 | console | `GET /console/me`, `GET/POST /console/keys`, `DELETE /console/keys/:id`, `GET /console/usage` | session cookie |
+| admin | `GET /admin/overview`, provider/model CRUD, `GET /admin/models/:id/pricing`, `POST /admin/pricing`, `GET /admin/users/:id/ledger`, `POST /admin/users/:id/adjustments`, `POST /admin/holds/reap` | session cookie + `admin` role |
+| payments | `POST /payments/intents`, `POST /payments/nowpayments/ipn` (raw body, HMAC-SHA512) | session / provider signature |
 | public | `GET /v1/models`, `GET /v1/credits/balance` | bearer API key + scope |
 | public | `POST /v1/chat/completions` (`stream=false` JSON, `stream=true` SSE, billed per token) | bearer API key + `chat` scope |
 

@@ -42,6 +42,13 @@ export interface CreditInput {
   readonly ref: string;
 }
 
+export interface DebitInput {
+  readonly userId: string;
+  readonly amountMicro: MicroUsd;
+  readonly reason: string;
+  readonly ref: string;
+}
+
 export interface HoldInput {
   readonly userId: string;
   readonly amountMicro: MicroUsd;
@@ -54,6 +61,7 @@ export interface HoldInput {
  */
 export interface LedgerPort {
   credit(input: CreditInput): Promise<LedgerEntry>;
+  debit(input: DebitInput): Promise<LedgerEntry>;
   hold(input: HoldInput): Promise<Hold>;
   settle(holdId: string, actualMicro: MicroUsd): Promise<Settlement>;
   balance(userId: string): Promise<Balance>;
@@ -79,6 +87,7 @@ export class InMemoryLedger implements LedgerPort {
   private readonly holds = new Map<string, Hold>();
   private readonly holdIdByRef = new Map<string, string>();
   private readonly creditByRef = new Map<string, LedgerEntry>();
+  private readonly debitByRef = new Map<string, LedgerEntry>();
   private readonly appendLog: LedgerEntry[] = [];
   private sequence = 0;
 
@@ -91,6 +100,23 @@ export class InMemoryLedger implements LedgerPort {
     const entry = this.append(input.userId, 'credit', input.amountMicro, input.ref);
     this.account(input.userId).availableMicro += input.amountMicro;
     this.creditByRef.set(idempotencyKey, entry);
+    return entry;
+  }
+
+  async debit(input: DebitInput): Promise<LedgerEntry> {
+    this.assertPositive(input.amountMicro, 'debit');
+    const idempotencyKey = `${input.userId}:${input.ref}`;
+    const existing = this.debitByRef.get(idempotencyKey);
+    if (existing) return existing;
+
+    const account = this.account(input.userId);
+    if (account.availableMicro < input.amountMicro) {
+      throw new InsufficientFundsError(input.userId, input.amountMicro, account.availableMicro);
+    }
+
+    account.availableMicro -= input.amountMicro;
+    const entry = this.append(input.userId, 'debit', input.amountMicro, input.ref);
+    this.debitByRef.set(idempotencyKey, entry);
     return entry;
   }
 

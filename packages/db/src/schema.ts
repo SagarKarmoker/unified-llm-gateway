@@ -171,6 +171,61 @@ export const auditLog = pgTable(
   (table) => [index('audit_log_created_idx').on(table.createdAt)],
 );
 
+export const providers = pgTable(
+  'providers',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    adapter: text('adapter').notNull(),
+    baseUrl: text('base_url'),
+    credentialsEnv: text('credentials_env'),
+    enabled: boolean('enabled').notNull().default(true),
+    priority: integer('priority').notNull().default(100),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('providers_enabled_priority_idx').on(table.enabled, table.priority)],
+);
+
+export const models = pgTable(
+  'models',
+  {
+    id: text('id').primaryKey(),
+    providerId: text('provider_id')
+      .notNull()
+      .references(() => providers.id, { onDelete: 'cascade' }),
+    providerModel: text('provider_model').notNull(),
+    enabled: boolean('enabled').notNull().default(true),
+    contextWindow: integer('context_window'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('models_provider_idx').on(table.providerId)],
+);
+
+export const pricingRules = pgTable(
+  'pricing_rules',
+  {
+    id: text('id').primaryKey(),
+    modelId: text('model_id')
+      .notNull()
+      .references(() => models.id, { onDelete: 'cascade' }),
+    marginBps: integer('margin_bps').notNull().default(1000),
+    costPromptMicroPer1k: numeric('cost_prompt_micro_per_1k', { precision: 20, scale: 0 })
+      .notNull()
+      .default('0'),
+    costCompletionMicroPer1k: numeric('cost_completion_micro_per_1k', { precision: 20, scale: 0 })
+      .notNull()
+      .default('0'),
+    effectiveFrom: timestamp('effective_from', { withTimezone: true }).notNull().defaultNow(),
+    createdBy: text('created_by'),
+  },
+  (table) => [
+    check('pricing_rules_margin_valid', sql`${table.marginBps} >= 0`),
+    index('pricing_rules_model_effective_idx').on(table.modelId, table.effectiveFrom),
+  ],
+);
+
 export const featureFlags = pgTable('feature_flags', {
   key: text('key').primaryKey(),
   enabled: boolean('enabled').notNull().default(false),

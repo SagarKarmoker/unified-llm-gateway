@@ -19,6 +19,8 @@ async function bootstrap(): Promise<void> {
 
   // Better Auth owns /api/auth/* and must see the raw request body.
   app.use('/api/auth', toNodeHandler(auth) as unknown as RequestHandler);
+  // IPN handlers need the untouched body for signature verification.
+  app.use('/payments/nowpayments/ipn', express.raw({ type: '*/*', limit: '1mb' }));
   app.use(express.json({ limit: '1mb' }));
   app.use(httpObservability(createLogger(env.LOG_LEVEL)));
 

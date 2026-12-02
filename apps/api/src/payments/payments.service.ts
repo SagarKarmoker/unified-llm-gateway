@@ -1,0 +1,137 @@
+import { randomUUID } from 'node:crypto';
+import { GatewayError, usdToMicro } from '@gateway/contracts';
+import type { LedgerPort, SqlClient } from '@gateway/ledger';
+import { CREDITABLE_STATUSES, type PaymentProviderPort } from '@gateway/payments';
+
+export interface IpnResult {
+  readonly credited: boolean;
+  readonly duplicate: boolean;
+  readonly review?: boolean;
+  readonly amountMicro?: string;
+}
+
+/**
+ * Top-up pipeline: intent → provider invoice → IPN → verify → credit exactly once.
+ *
+ * Ordering is deliberate: the ledger credit is idempotent on `ipn:<eventId>`, so a retry after a
+ * crash between credit and event insert cannot double-credit. The event row is the audit trail.
+ */
+export class PaymentService {
+  constructor(
+    private readonly db: { pool: SqlClient },
+    private readonly ledger: LedgerPort,
+    private readonly provider: PaymentProviderPort,
+  ) {}
+
+  async createIntent(userId: string, amountDecimal: string) {
+    const amountMicro = usdToMicro(amountDecimal);
+    if (amountMicro < 1_000_000n) {
+      throw new GatewayError('invalid_request', 'Minimum top-up is 1.00 USD');
+    }
+    const intentId = `intent_${randomUUID()}`;
+
+    await this.db.pool.query(
+      `INSERT INTO payment_intents (id, user_id, amount_micro, provider, status)
+       VALUES ($1, $2, $3, $4, 'pending')`,
+      [intentId, userId, amountMicro.toString(), this.provider.id],
+    );
+
+    const invoice = await this.provider.createInvoice({ intentId, amountMicro });
+    await this.db.pool.query(
+      `UPDATE payment_intents SET external_id = $2, updated_at = now() WHERE id = $1`,
+      [intentId, invoice.id],
+    );
+
+    return {
+      intentId,
+      provider: this.provider.id,
+      externalId: invoice.id,
+      amountMicro: amountMicro.toString(),
+      payAddress: invoice.payAddress,
+      expiresAt: invoice.expiresAt,
+    };
+  }
+
+  async handleIpn(rawBody: Buffer, signature: string | undefined): Promise<IpnResult> {
+    if (!this.provider.verifyIpn(rawBody, signature)) {
+      throw new GatewayError('payment_signature_invalid', 'Invalid IPN signature');
+    }
+
+    const event = this.provider.normalizeEvent(rawBody);
+
+    const seen = await this.db.pool.query(`SELECT 1 FROM payment_events WHERE id = $1`, [
+      event.eventId,
+    ]);
+    if (seen.rows.length > 0) {
+      return { credited: false, duplicate: true };
+    }
+
+    const intent = await this.db.pool.query(
+      `SELECT id, user_id, amount_micro, status FROM payment_intents WHERE id = $1`,
+      [event.intentId],
+    );
+    if (intent.rows.length === 0) {
+      throw new GatewayError('invalid_request', 'Unknown payment intent', { intentId: event.intentId });
+    }
+    const row = intent.rows[0];
+
+    if (!CREDITABLE_STATUSES.has(event.status)) {
+      await this.recordEvent(event, row.status === 'pending' ? event.status : row.status);
+      return { credited: false, duplicate: false };
+    }
+
+    if (event.paidMicro !== BigInt(row.amount_micro)) {
+      // Never guess on money: record it and hand it to the review queue.
+      await this.recordEvent(event, 'review');
+      await this.audit('payment.amount_mismatch', row.user_id, {
+        intentId: event.intentId,
+        expectedMicro: String(row.amount_micro),
+        paidMicro: event.paidMicro.toString(),
+      });
+      return { credited: false, duplicate: false, review: true };
+    }
+
+    await this.ledger.credit({
+      userId: row.user_id,
+      amountMicro: event.paidMicro,
+      source: 'topup',
+      ref: `ipn:${event.eventId}`,
+    });
+    await this.recordEvent(event, 'credited');
+    await this.db.pool.query(
+      `UPDATE payment_intents SET status = 'finished', updated_at = now() WHERE id = $1`,
+      [event.intentId],
+    );
+    await this.audit('payment.credited', row.user_id, {
+      intentId: event.intentId,
+      eventId: event.eventId,
+      amountMicro: event.paidMicro.toString(),
+    });
+
+    return { credited: true, duplicate: false, amountMicro: event.paidMicro.toString() };
+  }
+
+  private async recordEvent(
+    event: { eventId: string; intentId: string; status: string; raw: unknown },
+    status: string,
+  ): Promise<void> {
+    await this.db.pool.query(
+      `INSERT INTO payment_events (id, payment_intent_id, status, raw_payload)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (id) DO NOTHING`,
+      [event.eventId, event.intentId, status, JSON.stringify(event.raw)],
+    );
+  }
+
+  private async audit(
+    action: string,
+    userId: string,
+    metadata: Record<string, unknown>,
+  ): Promise<void> {
+    await this.db.pool.query(
+      `INSERT INTO audit_log (id, actor_id, action, target, metadata)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [`audit_${randomUUID()}`, null, action, userId, JSON.stringify(metadata)],
+    );
+  }
+}

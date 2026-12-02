@@ -35,11 +35,11 @@ evidence.
 
 | Field | Value |
 |---|---|
-| Milestone | M0 complete, M1 ~85%, **M2 ~60%** (chat billing, streaming, failover, limits, metrics; load test pending) |
-| Sprint | 1 complete, **Sprint 2 complete** (S2-A..F), Sprint 3 defined |
+| Milestone | M0 complete, M1 complete, M2 ~60%, **M3 ~50%** (admin + top-up pipeline, mock provider) |
+| Sprint | 1, 2 complete; **Sprint 3 in progress** (S3-3/4/5 done; S3-1 verifier + mock live, live invoice blocked; S3-2 todo) |
 | Branch | `main` (trunk-based, PR per lane) |
 | Verified at | 2026-12-02, see §8 |
-| Billable traffic capable | **Yes, internally** — chat + streaming debit the ledger, rate limited, failover, metrics. No payments/admin yet, so not public |
+| Billable traffic capable | **Yes, internally incl. top-ups** (mock payments); live NowPayments needs D11/D3 before public |
 | Environment | local: compose postgres :54320, redis :63790, api :3000 |
 
 **Honest state:** identity, tenancy and money storage are real and tested against Postgres. The
@@ -82,6 +82,11 @@ worktrees.
 | 2026-12-02 | **S1-E** `/console/me`, `/console/keys`, `/console/usage`, `/v1/credits/balance` | smoke shows 12.500000 after seed |
 | 2026-12-02 | **S1-F** compose verified on host ports 54320/63790, migration script, CI with Postgres+Redis services, `scripts/smoke.sh` | `ci.yml`, smoke PASS |
 | 2026-12-02 | ADR-0004..0006 (SWC metadata, Drizzle + SQL ledger, Better Auth + key split) | `docs/adr/` |
+| 2026-12-02 | **S3-1a** `@gateway/payments`: port, NowPayments + Mock providers, stable-JSON HMAC-SHA512 signature, normalization | 5 tests (signature tamper, normalize, invoice shape) |
+| 2026-12-02 | **S3-1b** top-up pipeline: intent → invoice → raw IPN endpoint → verify → credit once → event + audit; mismatch → review; replayed IPN no-op | 5 DB tests + `scripts/smoke-payments.sh` PASS |
+| 2026-12-02 | **S3-3** admin API: provider/model CRUD, append-only pricing rules, ledger inspection, compensating credit/debit with audit + replay guard | 6 DB tests |
+| 2026-12-02 | **S3-4** `AdminGuard` (session + server-side role), `pnpm admin:grant <email>` bootstrap | non-admin 403, granted admin 200 in smoke |
+| 2026-12-02 | **S3-5** `HoldReaper` (stale holds → settle 0 + audit), admin trigger + `pnpm holds:reap` cron script | 2 tests + smoke step 13 |
 | 2026-12-02 | **S2-E** observability: `@gateway/observability` (metrics registry, redaction, JSON logger), request-id + access log + RED metrics middleware, `/metrics` | 4 tests + live scrape |
 | 2026-12-02 | **S2-F** contract lock: `apps/api/scripts/openapi.ts` writes committed OpenAPI, CI diff gate | 9 paths generated |
 | 2026-12-02 | **S2-C** failover: ordered candidates, per-provider circuit breaker (open/half-open/closed), failover only before first token | 4 breaker tests + 2 gateway tests |
@@ -89,7 +94,7 @@ worktrees.
 | 2026-12-02 | **S2-D** `@gateway/ratelimit` Redis token bucket (Lua, fail-open), `RateLimitGuard` on chat+models with headers | 6 tests; smoke burst rejects |
 | 2026-12-02 | **S2-A** `/v1/chat/completions`: estimate → hold → provider → settle → usage + audit, replay guard, charge capped at hold | 5 gateway tests + smoke charges 12.5 USD balance |
 
-Verification totals: **96 tests / 15 files**, **6 projects typecheck clean**, 9-step end-to-end smoke PASS.
+Verification totals: **116 tests / 19 files**, **6 projects typecheck clean**, 9-step end-to-end smoke PASS.
 
 ---
 
@@ -204,14 +209,14 @@ integrator.
 
 ## 6. Backlog
 
-### Sprint 3 (next; S3-1 needs sandbox credentials from the owner)
-| ID | Item | Epic |
-|---|---|---|
-| S3-1 | NowPayments invoice + IPN endpoint (signature verify, replay-proof, raw body) | E3 |
-| S3-2 | Reconciliation worker + manual review queue | E3/E9 |
-| S3-3 | Admin API: providers/models/pricing CRUD, ledger inspection, compensating adjustments | E7 |
-| S3-4 | Admin bootstrap script + role assignment | E7 |
-| S3-5 | Unsettled-hold reaper for abandoned requests | E2 |
+### Sprint 3 (in progress)
+| ID | Item | Status | Evidence / blocker |
+|---|---|---|---|
+| S3-1 | NowPayments invoice + IPN (signature verify, replay-proof) | `partial` | verifier, credit-once, replay, mismatch review and mock invoice all tested; live `createInvoice` + sandbox run need D11 |
+| S3-2 | Reconciliation worker + manual review queue | `todo` | depends on D11; review rows already written by IPN mismatch path |
+| S3-3 | Admin API: providers/models/pricing, ledger inspection, adjustments | `done` | 6 DB tests |
+| S3-4 | Admin bootstrap + `AdminGuard` | `done` | smoke: 403 then 200 |
+| S3-5 | Hold reaper | `done` | 2 tests + admin endpoint |
 
 ### Sprint 4
 | ID | Item |
@@ -246,6 +251,14 @@ Cards/Stripe, postpaid credit lines, orgs/teams, BYOK, fine-tuning, batch API, o
 | TD-16 | `/metrics` is unauthenticated | restrict at the network layer before public launch |
 | TD-17 | Access log path label uses the matched route; unmatched paths collapse to the raw path | acceptable, watch cardinality |
 | TD-18 | No generated SDK types from the contract | Sprint 4 |
+| TD-19 | Gateway routing still uses the in-code registry; `providers`/`models`/`pricing_rules` tables are bookkeeping only | wire DB-driven registry when a live adapter lands |
+| TD-20 | Admin routes are not rate limited | add before public launch |
+| TD-21 | Reaper runs via script/endpoint only (no worker cron) | add worker schedule in Sprint 4 |
+| TD-22 | Pricing rules are stored but billing still uses the adapter cost estimate | S4 provider adapter work |
+| TD-23 | `NowPaymentsProvider.createInvoice` is unexercised against sandbox | D11 |
+| TD-24 | No refund/exchange-rate handling for crypto amounts | D3 + Sprint 4 |
+| TD-25 | IPN endpoint has no rate limit or IP allowlist | before public launch |
+| TD-26 | Expired intents are not swept | reconciliation lane (S3-2) |
 
 ---
 
@@ -290,12 +303,13 @@ credits) are used and flagged.
 | Command | Result | Date |
 |---|---|---|
 | `pnpm typecheck` | 6/6 projects clean (config, contracts, db, auth, ledger, providers, api) | 2026-12-02 |
-| `pnpm test` | 96 passed / 96, 15 files (incl. Postgres contract, gateway, breaker, metrics suites) | 2026-12-02 |
+| `pnpm test` | 116 passed / 116, 19 files (incl. Postgres ledger/admin/reaper/payments suites) | 2026-12-02 |
 | `pnpm db:migrate` | 2 migrations applied; 13 tables, FKs + check constraints present | 2026-12-02 |
-| `./scripts/smoke.sh` | PASS (11 steps): signup → session → key → models → 401 → seed 12.5 → chat charged → usage → 429 burst → SSE stream billed → revoke → 401 | 2026-12-02 |
+| `./scripts/smoke.sh` | PASS (14 steps): signup → session → key → models → 401 → seed 12.5 → chat charged → usage → 429 burst → SSE stream billed → revoke → 401 | 2026-12-02 |
 | `GET /openapi.json` | 9 paths (chat + stream), bearer + cookie schemes; contract committed at `docs/requirements/contracts/openapi.json` | 2026-12-02 |
 | `GET /metrics` | Prometheus text: `http_requests_total`, `http_request_duration_ms`, `gateway_requests_total`, `gateway_charged_micro_total`, `gateway_tokens_total` | 2026-12-02 |
 | `pnpm compose:up` | postgres + redis healthy on 54320/63790 | 2026-12-02 |
+| `./scripts/smoke-payments.sh` | PASS: intent → signed mock IPN → 5.000000 credited → replay no-op → forged sig 401 → mismatch review | 2026-12-02 |
 | Coverage | not measured (TD-1) | — |
 
 ---

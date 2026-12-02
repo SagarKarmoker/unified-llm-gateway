@@ -241,6 +241,401 @@
           "ops"
         ]
       }
+    },
+    "/admin/overview": {
+      "get": {
+        "operationId": "AdminController_overview",
+        "summary": "Platform counters",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/admin/providers": {
+      "get": {
+        "operationId": "AdminController_providers",
+        "summary": "List providers (credentials are referenced by env var, never stored)",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "AdminController_createProvider",
+        "summary": "Register a provider",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpsertProviderDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/admin/providers/{id}": {
+      "patch": {
+        "operationId": "AdminController_updateProvider",
+        "summary": "Enable/disable or reprioritise a provider",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProviderDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/admin/models": {
+      "get": {
+        "operationId": "AdminController_models",
+        "summary": "List model aliases",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "post": {
+        "operationId": "AdminController_createModel",
+        "summary": "Alias a provider model",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateModelDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/admin/models/{id}": {
+      "patch": {
+        "operationId": "AdminController_updateModel",
+        "summary": "Enable/disable an alias or change its upstream id",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateModelDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/admin/models/{id}/pricing": {
+      "get": {
+        "operationId": "AdminController_pricing",
+        "summary": "Pricing history for a model (append-only)",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/admin/pricing": {
+      "post": {
+        "operationId": "AdminController_createPricing",
+        "summary": "Append a pricing rule",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePricingRuleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/admin/holds/reap": {
+      "post": {
+        "operationId": "AdminController_reap",
+        "summary": "Release holds older than the threshold (default 15 minutes)",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/admin/users/{id}/ledger": {
+      "get": {
+        "operationId": "AdminController_ledger",
+        "summary": "Balance, recent entries and holds for a user",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/admin/users/{id}/adjustments": {
+      "post": {
+        "operationId": "AdminController_adjust",
+        "summary": "Compensating credit or debit with an audit row",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdjustmentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/payments/intents": {
+      "post": {
+        "operationId": "PaymentsController_createIntent",
+        "summary": "Create a crypto top-up invoice for the current user",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateIntentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "payments"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/payments/nowpayments/ipn": {
+      "post": {
+        "operationId": "PaymentsController_ipn",
+        "summary": "NowPayments IPN callback (signature verified over the raw body)",
+        "parameters": [
+          {
+            "name": "x-nowpayments-sig",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "payments"
+        ]
+      }
     }
   },
   "info": {
@@ -330,6 +725,159 @@
           "model",
           "messages"
         ]
+      },
+      "UpsertProviderDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "mock"
+          },
+          "name": {
+            "type": "string"
+          },
+          "adapter": {
+            "type": "string",
+            "enum": [
+              "mock",
+              "openai",
+              "anthropic",
+              "google"
+            ]
+          },
+          "baseUrl": {
+            "type": "string"
+          },
+          "credentialsEnv": {
+            "type": "string",
+            "description": "Env var name holding the credential; never the secret"
+          },
+          "priority": {
+            "type": "number",
+            "default": 100
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "adapter"
+        ]
+      },
+      "UpdateProviderDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "number"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CreateModelDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "mock/echo"
+          },
+          "providerId": {
+            "type": "string",
+            "example": "mock"
+          },
+          "providerModel": {
+            "type": "string",
+            "example": "echo"
+          },
+          "contextWindow": {
+            "type": "number"
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "required": [
+          "id",
+          "providerId",
+          "providerModel"
+        ]
+      },
+      "UpdateModelDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "providerModel": {
+            "type": "string"
+          },
+          "contextWindow": {
+            "type": "number"
+          }
+        }
+      },
+      "CreatePricingRuleDto": {
+        "type": "object",
+        "properties": {
+          "modelId": {
+            "type": "string"
+          },
+          "marginBps": {
+            "type": "number",
+            "default": 1000,
+            "description": "Platform margin in basis points"
+          },
+          "costPromptMicroPer1k": {
+            "type": "string",
+            "description": "Provider cost in micro-USD per 1k prompt tokens",
+            "example": "1000"
+          },
+          "costCompletionMicroPer1k": {
+            "type": "string",
+            "description": "Provider cost in micro-USD per 1k completion tokens",
+            "example": "2000"
+          }
+        },
+        "required": [
+          "modelId",
+          "marginBps",
+          "costPromptMicroPer1k",
+          "costCompletionMicroPer1k"
+        ]
+      },
+      "AdjustmentDto": {
+        "type": "object",
+        "properties": {
+          "amountMicro": {
+            "type": "string",
+            "description": "Signed micro-USD; positive credits, negative debits",
+            "example": "5000000"
+          },
+          "reason": {
+            "type": "string",
+            "example": "Goodwill credit for incident 2026-12-02"
+          },
+          "ref": {
+            "type": "string",
+            "description": "Idempotency key; generated when omitted"
+          }
+        },
+        "required": [
+          "amountMicro",
+          "reason"
+        ]
+      },
+      "CreateIntentDto": {
+        "type": "object",
+        "properties": {}
       }
     }
   }

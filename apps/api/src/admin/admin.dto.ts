@@ -1,0 +1,167 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+  MinLength,
+} from 'class-validator';
+
+export class UpsertProviderDto {
+  @ApiProperty({ example: 'mock' })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(64)
+  @Matches(/^[a-z0-9][a-z0-9-]*$/)
+  id!: string;
+
+  @ApiProperty()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(120)
+  name!: string;
+
+  @ApiProperty({ enum: ['mock', 'openai', 'anthropic', 'google'] })
+  @IsIn(['mock', 'openai', 'anthropic', 'google'])
+  adapter!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  baseUrl?: string;
+
+  @ApiPropertyOptional({ description: 'Env var name holding the credential; never the secret' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  credentialsEnv?: string;
+
+  @ApiPropertyOptional({ default: 100 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(10_000)
+  priority?: number;
+
+  @ApiPropertyOptional({ default: true })
+  @IsOptional()
+  @IsBoolean()
+  enabled?: boolean;
+}
+
+export class UpdateProviderDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  name?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(10_000)
+  priority?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  enabled?: boolean;
+}
+
+export class CreateModelDto {
+  @ApiProperty({ example: 'mock/echo' })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(128)
+  id!: string;
+
+  @ApiProperty({ example: 'mock' })
+  @IsString()
+  @MinLength(1)
+  providerId!: string;
+
+  @ApiProperty({ example: 'echo' })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(128)
+  providerModel!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  contextWindow?: number;
+
+  @ApiPropertyOptional({ default: true })
+  @IsOptional()
+  @IsBoolean()
+  enabled?: boolean;
+}
+
+export class UpdateModelDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  enabled?: boolean;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  providerModel?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  contextWindow?: number;
+}
+
+export class CreatePricingRuleDto {
+  @ApiProperty()
+  @IsString()
+  @MinLength(1)
+  modelId!: string;
+
+  @ApiProperty({ default: 1000, description: 'Platform margin in basis points' })
+  @IsInt()
+  @Min(0)
+  @Max(10_000)
+  marginBps!: number;
+
+  @ApiProperty({ description: 'Provider cost in micro-USD per 1k prompt tokens', example: '1000' })
+  @IsString()
+  @Matches(/^\d+$/)
+  costPromptMicroPer1k!: string;
+
+  @ApiProperty({ description: 'Provider cost in micro-USD per 1k completion tokens', example: '2000' })
+  @IsString()
+  @Matches(/^\d+$/)
+  costCompletionMicroPer1k!: string;
+}
+
+export class AdjustmentDto {
+  @ApiProperty({ description: 'Signed micro-USD; positive credits, negative debits', example: '5000000' })
+  @IsString()
+  @Matches(/^-?\d+$/)
+  amountMicro!: string;
+
+  @ApiProperty({ example: 'Goodwill credit for incident 2026-12-02' })
+  @IsString()
+  @MinLength(3)
+  @MaxLength(500)
+  reason!: string;
+
+  @ApiPropertyOptional({ description: 'Idempotency key; generated when omitted' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  ref?: string;
+}

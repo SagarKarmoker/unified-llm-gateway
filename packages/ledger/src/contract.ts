@@ -53,6 +53,22 @@ export function ledgerContract(
       expect(credits).toHaveLength(1);
     });
 
+    it('debits available funds and refuses to overdraw', async () => {
+      const ledger = await makeLedger();
+      const user = await newUser();
+      await ledger.credit({ userId: user, amountMicro: 1_000n, source: 'topup', ref: 'topup_1' });
+      await ledger.debit({ userId: user, amountMicro: 250n, reason: 'admin correction', ref: 'adj_1' });
+      expect((await ledger.balance(user)).availableMicro).toBe(750n);
+
+      await expect(
+        ledger.debit({ userId: user, amountMicro: 10_000n, reason: 'too much', ref: 'adj_2' }),
+      ).rejects.toBeInstanceOf(InsufficientFundsError);
+
+      // Idempotent on ref: a replayed adjustment must not debit twice.
+      await ledger.debit({ userId: user, amountMicro: 250n, reason: 'replay', ref: 'adj_1' });
+      expect((await ledger.balance(user)).availableMicro).toBe(750n);
+    });
+
     it('rejects non-positive credits', async () => {
       const ledger = await makeLedger();
       await expect(

@@ -5,3 +5,5 @@ export const LEDGER = Symbol('LEDGER');
 export const API_KEYS = Symbol('API_KEYS');
 export const GATEWAY_SERVICE = Symbol('GATEWAY_SERVICE');
 export const RATE_LIMITER = Symbol('RATE_LIMITER');
+export const PAYMENT_PROVIDER = Symbol('PAYMENT_PROVIDER');
+export const PAYMENT_SERVICE = Symbol('PAYMENT_SERVICE');

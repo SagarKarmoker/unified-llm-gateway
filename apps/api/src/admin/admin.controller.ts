@@ -1,0 +1,106 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { AdminGuard, type AdminContext } from './admin.guard';
+import {
+  AdjustmentDto,
+  CreateModelDto,
+  CreatePricingRuleDto,
+  UpdateModelDto,
+  UpdateProviderDto,
+  UpsertProviderDto,
+} from './admin.dto';
+import { AdminService } from './admin.service';
+import { HoldReaper } from '../holds/hold-reaper';
+
+@ApiTags('admin')
+@ApiBearerAuth()
+@UseGuards(AdminGuard)
+@Controller('admin')
+export class AdminController {
+  constructor(
+    private readonly admin: AdminService,
+    private readonly reaper: HoldReaper,
+  ) {}
+
+  @Get('overview')
+  @ApiOperation({ summary: 'Platform counters' })
+  overview() {
+    return this.admin.overview();
+  }
+
+  @Get('providers')
+  @ApiOperation({ summary: 'List providers (credentials are referenced by env var, never stored)' })
+  providers() {
+    return this.admin.listProviders();
+  }
+
+  @Post('providers')
+  @ApiOperation({ summary: 'Register a provider' })
+  createProvider(@Body() body: UpsertProviderDto) {
+    return this.admin.createProvider(body);
+  }
+
+  @Patch('providers/:id')
+  @ApiOperation({ summary: 'Enable/disable or reprioritise a provider' })
+  updateProvider(@Param('id') id: string, @Body() body: UpdateProviderDto) {
+    return this.admin.updateProvider(id, body);
+  }
+
+  @Get('models')
+  @ApiOperation({ summary: 'List model aliases' })
+  models() {
+    return this.admin.listModels();
+  }
+
+  @Post('models')
+  @ApiOperation({ summary: 'Alias a provider model' })
+  createModel(@Body() body: CreateModelDto) {
+    return this.admin.createModel(body);
+  }
+
+  @Patch('models/:id')
+  @ApiOperation({ summary: 'Enable/disable an alias or change its upstream id' })
+  updateModel(@Param('id') id: string, @Body() body: UpdateModelDto) {
+    return this.admin.updateModel(id, body);
+  }
+
+  @Get('models/:id/pricing')
+  @ApiOperation({ summary: 'Pricing history for a model (append-only)' })
+  pricing(@Param('id') id: string) {
+    return this.admin.listPricing(id);
+  }
+
+  @Post('pricing')
+  @ApiOperation({ summary: 'Append a pricing rule' })
+  createPricing(@Req() request: AdminContext, @Body() body: CreatePricingRuleDto) {
+    return this.admin.createPricingRule(request.user.id, body);
+  }
+
+  @Post('holds/reap')
+  @ApiOperation({ summary: 'Release holds older than the threshold (default 15 minutes)' })
+  reap(@Body() body: { olderThanMinutes?: number }) {
+    const threshold = body?.olderThanMinutes ?? 15;
+    return this.reaper.reap(threshold * 60_000);
+  }
+
+  @Get('users/:id/ledger')
+  @ApiOperation({ summary: 'Balance, recent entries and holds for a user' })
+  ledger(@Param('id') id: string) {
+    return this.admin.userLedger(id);
+  }
+
+  @Post('users/:id/adjustments')
+  @ApiOperation({ summary: 'Compensating credit or debit with an audit row' })
+  adjust(@Req() request: AdminContext, @Param('id') id: string, @Body() body: AdjustmentDto) {
+    return this.admin.adjust(request.user.id, id, body);
+  }
+}

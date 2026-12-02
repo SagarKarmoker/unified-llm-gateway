@@ -4,6 +4,7 @@ import { InsufficientFundsError, InvalidAmountError, InvalidHoldError } from './
 import type {
   Balance,
   CreditInput,
+  DebitInput,
   Hold,
   HoldInput,
   LedgerEntry,
@@ -19,6 +20,15 @@ export interface SqlClient {
 
 export interface SqlPool extends SqlClient {
   connect(): Promise<SqlClient>;
+}
+
+export interface DebitRow {
+  id: number;
+  user_id: string;
+  kind: LedgerEntry['kind'];
+  amount_micro: string;
+  ref: string;
+  created_at: Date;
 }
 
 interface EntryRow {
@@ -109,6 +119,52 @@ export class PostgresLedger implements LedgerPort {
         [input.userId, input.amountMicro.toString()],
       );
 
+      return mapEntry(row);
+    });
+  }
+
+  async debit(input: DebitInput): Promise<LedgerEntry> {
+    if (input.amountMicro <= 0n) throw new InvalidAmountError('debit amount must be positive');
+
+    return this.tx(async (client) => {
+      await client.query(
+        `INSERT INTO ledger_accounts (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING`,
+        [input.userId],
+      );
+      const account = await client.query(
+        `SELECT available_micro FROM ledger_accounts WHERE user_id = $1 FOR UPDATE`,
+        [input.userId],
+      );
+      const available = toMicro(account.rows[0]?.available_micro ?? '0');
+
+      const inserted = await client.query(
+        `INSERT INTO ledger_entries (user_id, kind, amount_micro, ref)
+         VALUES ($1, 'debit', $2, $3)
+         ON CONFLICT (user_id, kind, ref) DO NOTHING
+         RETURNING id, user_id, kind, amount_micro, ref, created_at`,
+        [input.userId, input.amountMicro.toString(), input.ref],
+      );
+      const row = inserted.rows[0] as EntryRow | undefined;
+      if (!row) {
+        const existing = await client.query(
+          `SELECT id, user_id, kind, amount_micro, ref, created_at
+             FROM ledger_entries WHERE user_id = $1 AND kind = 'debit' AND ref = $2`,
+          [input.userId, input.ref],
+        );
+        const existingRow = existing.rows[0] as EntryRow | undefined;
+        if (!existingRow) throw new Error('debit conflict without an existing entry');
+        return mapEntry(existingRow);
+      }
+
+      if (available < input.amountMicro) {
+        throw new InsufficientFundsError(input.userId, input.amountMicro, available);
+      }
+      await client.query(
+        `UPDATE ledger_accounts
+            SET available_micro = available_micro - $2, updated_at = now()
+          WHERE user_id = $1`,
+        [input.userId, input.amountMicro.toString()],
+      );
       return mapEntry(row);
     });
   }

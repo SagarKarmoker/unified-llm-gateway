@@ -13,12 +13,20 @@ import { HealthController } from './health.controller';
 import { KeysController } from './keys/keys.controller';
 import { ModelsController } from './models.controller';
 import { MetricsController } from './observability/metrics.controller';
+import { AdminController } from './admin/admin.controller';
+import { MockPaymentProvider, NowPaymentsProvider } from '@gateway/payments';
+import { PaymentService } from './payments/payments.service';
+import { PaymentsController } from './payments/payments.controller';
+import { AdminService } from './admin/admin.service';
+import { HoldReaper } from './holds/hold-reaper';
 import { ProvidersModule } from './providers.module';
 import {
   APP_ENV,
   DB_CLIENT,
   GATEWAY_SERVICE,
   LEDGER,
+  PAYMENT_PROVIDER,
+  PAYMENT_SERVICE,
   PROVIDER_REGISTRY,
   RATE_LIMITER,
 } from './tokens';
@@ -36,6 +44,8 @@ import type { LedgerPort } from '@gateway/ledger';
     CreditsController,
     ChatController,
     MetricsController,
+    AdminController,
+    PaymentsController,
   ],
   providers: [
     { provide: APP_ENV, useFactory: () => loadEnv() },
@@ -51,6 +61,36 @@ import type { LedgerPort } from '@gateway/ledger';
       },
     },
     RateLimitGuard,
+    {
+      provide: PAYMENT_PROVIDER,
+      useFactory: () => {
+        const env = readEnv();
+        if (env.NOWPAYMENTS_API_KEY && env.NOWPAYMENTS_IPN_SECRET) {
+          return new NowPaymentsProvider({
+            apiKey: env.NOWPAYMENTS_API_KEY,
+            ipnSecret: env.NOWPAYMENTS_IPN_SECRET,
+            apiBase: env.NOWPAYMENTS_API_BASE,
+          });
+        }
+        return new MockPaymentProvider(env.MOCK_IPN_SECRET);
+      },
+    },
+    {
+      provide: PAYMENT_SERVICE,
+      useFactory: (client: { pool: unknown }, ledger: LedgerPort, provider: never) =>
+        new PaymentService(client as never, ledger, provider),
+      inject: [DB_CLIENT, LEDGER, PAYMENT_PROVIDER],
+    },
+    {
+      provide: HoldReaper,
+      useFactory: (client: { pool: unknown }, ledger: LedgerPort) => new HoldReaper(client as never, ledger),
+      inject: [DB_CLIENT, LEDGER],
+    },
+    {
+      provide: AdminService,
+      useFactory: (client: { pool: unknown }, ledger: LedgerPort) => new AdminService(client as never, ledger),
+      inject: [DB_CLIENT, LEDGER],
+    },
     {
       provide: GATEWAY_SERVICE,
       useFactory: (

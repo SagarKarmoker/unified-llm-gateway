@@ -56,6 +56,9 @@ importers:
       '@gateway/observability':
         specifier: workspace:*
         version: link:../../packages/observability
+      '@gateway/payments':
+        specifier: workspace:*
+        version: link:../../packages/payments
       '@gateway/providers':
         specifier: workspace:*
         version: link:../../packages/providers
@@ -185,6 +188,12 @@ importers:
         version: 8.23.1
 
   packages/observability: {}
+
+  packages/payments:
+    dependencies:
+      '@gateway/contracts':
+        specifier: workspace:*
+        version: link:../contracts
 
   packages/providers:
     dependencies:
