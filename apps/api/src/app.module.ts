@@ -2,7 +2,6 @@ import { Module } from '@nestjs/common';
 import { loadEnv } from '@gateway/config';
 import { RedisTokenBucket } from '@gateway/ratelimit';
 import { CircuitBreaker as ProviderCircuitBreaker } from '@gateway/providers';
-import Redis from 'ioredis';
 import { GatewayService } from './gateway/gateway.service';
 import { RateLimitGuard } from './ratelimit/rate-limit.guard';
 import { ChatController } from './gateway/chat.controller';
@@ -33,6 +32,7 @@ import {
   PAYMENT_SERVICE,
   PROVIDER_REGISTRY,
   RATE_LIMITER,
+  REDIS_CLIENT,
 } from './tokens';
 import { loadEnv as readEnv } from '@gateway/config';
 import type { LedgerPort } from '@gateway/ledger';
@@ -67,13 +67,11 @@ import type { LedgerPort } from '@gateway/ledger';
     },
     {
       provide: RATE_LIMITER,
-      useFactory: () => {
-        const env = readEnv();
-        return new RedisTokenBucket(
-          new Redis(env.REDIS_URL, { maxRetriesPerRequest: 1, lazyConnect: true }),
-          (error: unknown) => console.error('rate_limit_redis_error', error),
-        );
-      },
+      useFactory: (redis: { client: unknown }) =>
+        new RedisTokenBucket(redis.client as never, (error: unknown) =>
+          console.error('rate_limit_redis_error', error),
+        ),
+      inject: [REDIS_CLIENT],
     },
     RateLimitGuard,
     {

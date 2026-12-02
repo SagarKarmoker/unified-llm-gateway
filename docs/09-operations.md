@@ -50,6 +50,11 @@ maintenance work. Jobs never overlap themselves — a tick during a long run is 
 - Per-key: admin-editable settings, enforced by `RateLimitGuard`.
 - `/metrics` requires `x-metrics-token` when `METRICS_TOKEN` is set; leave it unset only on a
   network-restricted deployment.
+- `TRUST_PROXY_HEADERS=true` is correct **only** behind Cloudflare/the tunnel, which overwrite
+  `cf-connecting-ip`/`X-Forwarded-For`. Set it `false` for a directly exposed API, otherwise a
+  client can rotate forged headers to get fresh buckets.
+- `/readyz` pings Postgres (1 s) and Redis (500 ms) and reports `databaseReachable` /
+  `redisReachable` plus the provider count; config-only readiness is no longer accepted.
 
 | Job | Default interval | Env | Does |
 |---|---|---|---|

@@ -32,6 +32,9 @@ Option 2.
 ## Consequences
 - Adding a Better Auth plugin requires regenerating the auth schema and a new migration.
 - Middleware order is load-bearing: mounting auth after a JSON parser breaks signature/body handling.
+- The auth instance is created lazily (`getAuth()`, exposed through a proxy) so importing a
+  controller or a unit test does not require `DATABASE_URL` or open a pool. `toNodeHandler` probes
+  `"handler" in auth`, hence the proxy's `has` trap.
 - Admin bootstrap in v1 is a deliberate manual SQL step (no self-service escalation) until an admin
   seed script exists.
 - Key rotation is issue-then-revoke; overlap is allowed by design.

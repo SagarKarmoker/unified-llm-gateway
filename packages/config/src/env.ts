@@ -39,6 +39,10 @@ export const EnvSchema = z.object({
   RATE_LIMIT_BURST: z.coerce.number().int().min(1).max(100_000).default(20),
   RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(1_000_000).default(120),
   /** Per-client-IP bucket applied to every request before auth. */
+  TRUST_PROXY_HEADERS: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((value) => value === 'true'),
   RATE_LIMIT_IP_BURST: z.coerce.number().int().min(1).max(100_000).default(120),
   RATE_LIMIT_IP_PER_MINUTE: z.coerce.number().int().min(1).max(1_000_000).default(600),
 

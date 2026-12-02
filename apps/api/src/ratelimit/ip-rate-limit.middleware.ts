@@ -57,11 +57,15 @@ function address(value: string | undefined): string | undefined {
  */
 export function clientIpKey(
   request: Pick<Request, 'headers' | 'socket'>,
+  trustForwardedHeaders = true,
 ): string {
-  const candidate =
-    headerHop(request.headers['cf-connecting-ip']) ??
-    headerHop(request.headers['x-forwarded-for']) ??
-    address(request.socket?.remoteAddress);
+  // Forwarded headers are client-controlled unless a trusted proxy overwrites them; when the
+  // deployment is not behind one, set TRUST_PROXY_HEADERS=false to bucket on the socket peer.
+  const candidate = trustForwardedHeaders
+    ? (headerHop(request.headers['cf-connecting-ip']) ??
+      headerHop(request.headers['x-forwarded-for']) ??
+      address(request.socket?.remoteAddress))
+    : address(request.socket?.remoteAddress);
   return `ip:${candidate ?? 'unknown'}`;
 }
 
@@ -79,6 +83,8 @@ export interface IpRateLimitOptions {
    * Production never bypasses.
    */
   readonly skip?: (request: Request) => boolean;
+  /** Defaults to true. Set false when the API is directly exposed (TD-38). */
+  readonly trustForwardedHeaders?: boolean;
 }
 
 export function isLoopback(address: string | undefined): boolean {
@@ -102,10 +108,14 @@ export function ipRateLimit(
     let decision: RateLimitDecision;
     try {
       const limits = await policy();
-      decision = await limiter.consume(clientIpKey(request), COST_PER_REQUEST, {
-        burst: limits.rateLimitIpBurst,
-        perMinute: limits.rateLimitIpPerMinute,
-      });
+      decision = await limiter.consume(
+        clientIpKey(request, options.trustForwardedHeaders ?? true),
+        COST_PER_REQUEST,
+        {
+          burst: limits.rateLimitIpBurst,
+          perMinute: limits.rateLimitIpPerMinute,
+        },
+      );
     } catch (error) {
       // Fail open: a Redis or settings outage must not take the API down.
       console.error(

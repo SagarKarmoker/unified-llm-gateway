@@ -46,6 +46,7 @@ describe('HealthController', () => {
         databaseConfigured: true,
         databaseReachable: true,
         redisConfigured: true,
+        redisReachable: true,
         paymentsConfigured: true,
         paymentsEnvironment: 'live',
         livePaymentsAllowed: true,

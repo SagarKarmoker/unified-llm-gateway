@@ -7,7 +7,7 @@ import { auth } from '@gateway/auth';
 import { loadEnv } from '@gateway/config';
 import { createLogger } from '@gateway/observability';
 import { RedisTokenBucket } from '@gateway/ratelimit';
-import Redis from 'ioredis';
+import { RedisConnection } from './redis';
 import { toNodeHandler } from 'better-auth/node';
 import express from 'express';
 import type { RequestHandler } from 'express';
@@ -24,9 +24,9 @@ async function bootstrap(): Promise<void> {
   // Order matters: observe first (so throttled requests are logged and counted), then the
   // per-IP limit before body parsing/auth, so a flood costs a Redis call and nothing else.
   app.use(httpObservability(logger));
-  const ipLimiter = new RedisTokenBucket(
-    new Redis(env.REDIS_URL, { maxRetriesPerRequest: 1, lazyConnect: true }),
-    (error: unknown) => console.error('ip_rate_limit_redis_error', error),
+  const ipRedis = new RedisConnection(env.REDIS_URL);
+  const ipLimiter = new RedisTokenBucket(ipRedis.client, (error: unknown) =>
+    console.error('ip_rate_limit_redis_error', error),
   );
   app.use(
     ipRateLimit(
@@ -36,7 +36,11 @@ async function bootstrap(): Promise<void> {
         rateLimitIpPerMinute: env.RATE_LIMIT_IP_PER_MINUTE,
       }),
       // Local smoke/load traffic comes from loopback; never bypass in production.
-      { skip: (request) => env.NODE_ENV !== 'production' && isLoopback(request.socket?.remoteAddress) },
+      {
+        skip: (request) =>
+          env.NODE_ENV !== 'production' && isLoopback(request.socket?.remoteAddress),
+        trustForwardedHeaders: env.TRUST_PROXY_HEADERS,
+      },
     ),
   );
 
@@ -61,6 +65,12 @@ async function bootstrap(): Promise<void> {
   SwaggerModule.setup('docs', app, SwaggerModule.createDocument(app, swaggerConfig), {
     jsonDocumentUrl: 'openapi.json',
   });
+
+  const closeRedis = () => {
+    void ipRedis.onApplicationShutdown();
+  };
+  process.once('SIGTERM', closeRedis);
+  process.once('SIGINT', closeRedis);
 
   await app.listen(env.PORT);
   console.log(`api listening on :${env.PORT} (docs at /docs)`);

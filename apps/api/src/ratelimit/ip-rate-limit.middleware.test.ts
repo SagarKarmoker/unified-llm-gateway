@@ -259,3 +259,18 @@ describe('ipRateLimit skip option', () => {
     expect(isLoopback(undefined)).toBe(false);
   });
 });
+
+describe('clientIpKey proxy trust', () => {
+  const base = {
+    headers: { 'cf-connecting-ip': '203.0.113.9', 'x-forwarded-for': '198.51.100.7, 10.0.0.1' },
+    socket: { remoteAddress: '::ffff:10.1.2.3' },
+  } as never;
+
+  it('prefers forwarded headers when trusted', () => {
+    expect(clientIpKey(base, true)).toBe('ip:203.0.113.9');
+  });
+
+  it('ignores forwarded headers when trust is off', () => {
+    expect(clientIpKey(base, false)).toBe('ip:10.1.2.3');
+  });
+});

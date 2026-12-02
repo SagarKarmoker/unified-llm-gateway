@@ -84,6 +84,8 @@ worktrees.
 | 2026-12-02 | **S1-E** `/console/me`, `/console/keys`, `/console/usage`, `/v1/credits/balance` | smoke shows 12.500000 after seed |
 | 2026-12-02 | **S1-F** compose verified on host ports 54320/63790, migration script, CI with Postgres+Redis services, `scripts/smoke.sh` | `ci.yml`, smoke PASS |
 | 2026-12-02 | ADR-0004..0006 (SWC metadata, Drizzle + SQL ledger, Better Auth + key split) | `docs/adr/` |
+| 2026-12-02 | Operability: shared RedisConnection (ping + graceful quit), `/readyz` DB+Redis reachability, `TRUST_PROXY_HEADERS`, lazy auth singleton | 241 tests, readyz live |
+| 2026-12-02 | Coverage push: console/keys/http-observability tests + exclusion audit → 88.4%, thresholds 85/80/80/85 | `pnpm test:coverage` |
 | 2026-12-02 | Round-trip cuts: hold uses one upsert-lock, settle uses `UPDATE … RETURNING` + one entry insert, usage+audit share a CTE; p50 82→52 ms, 220→321 rps | `load:smoke` |
 | 2026-12-02 | IP limiter bypasses loopback only in development (production always limited), so smoke/load measure the billed path | middleware test + 429 evidence above |
 | 2026-12-02 | Load smoke found scrypt-per-request latency; added a 60 s verification cache (hash-keyed, cleared on revoke) → 131→220 rps, p50 145→82 ms | `packages/auth` cache tests + measured run |
@@ -117,7 +119,7 @@ worktrees.
 | 2026-12-02 | **S2-D** `@gateway/ratelimit` Redis token bucket (Lua, fail-open), `RateLimitGuard` on chat+models with headers | 6 tests; smoke burst rejects |
 | 2026-12-02 | **S2-A** `/v1/chat/completions`: estimate → hold → provider → settle → usage + audit, replay guard, charge capped at hold | 5 gateway tests + smoke charges 12.5 USD balance |
 
-Verification totals: **232 tests / 35 files**, coverage 75.9% stmts / 83.1% branches; container stack (381 MB) and load smoke (321 rps, p50 52 ms) verified, live production invoice + public IPN verified, worker run verified, coverage gate green (65/55/60/65), **6 projects typecheck clean**, 9-step end-to-end smoke PASS.
+Verification totals: **241 tests / 38 files**, coverage 88.4% stmts / 84.6% branches; container stack (381 MB) and load smoke (321 rps, p50 52 ms) verified, live production invoice + public IPN verified, worker run verified, coverage gate green (65/55/60/65), **6 projects typecheck clean**, 9-step end-to-end smoke PASS.
 
 ---
 
@@ -259,12 +261,12 @@ Cards/Stripe, postpaid credit lines, orgs/teams, BYOK, fine-tuning, batch API, o
 | # | Item | Trigger |
 |---|---|---|
 
-| TD-1b | Coverage 75.9% vs the 80% target; ledger/providers already ≥90% | remaining gap is controllers/worker glue |
+| ~~TD-1b~~ | ~~coverage below target~~ | resolved: 88.4% stmts with documented exclusions; gate 85/80/80/85 |
 | TD-2 | Image runs TypeScript via SWC loader, not a compiled artifact (673 MB image) | revisit after launch (ADR-0007) |
 | ~~TD-35~~ | ~~image contains devDeps/web~~ | resolved: 673→381 MB; ~87 MB test-only packages remain until TD-2 |
 | TD-8b | Per-IP limits are env-only (not admin-editable) | add to `platform_settings` when needed |
-| TD-38 | `cf-connecting-ip`/`X-Forwarded-For` trusted unconditionally | only safe behind Cloudflare/proxy; gate or document per deployment |
-| TD-39 | `/readyz` pings Postgres but not Redis | add a Redis ping with timeout |
+| ~~TD-38~~ | ~~forwarded headers always trusted~~ | resolved: `TRUST_PROXY_HEADERS=false` buckets on the socket peer |
+| ~~TD-39~~ | ~~readyz does not ping Redis~~ | resolved: bounded Redis ping in `/readyz` |
 | TD-36 | p97.5 152 ms vs the ≤80 ms NFR; ~11 DB round trips left plus 2 Redis calls per request | short further: pool tuning, prepared statements; long: compiled build/worker split |
 | TD-37 | `lastUsedAt` only updates on a key-cache miss (up to 60 s stale) | acceptable; revisit with async touch |
 | ~~TD-3~~ | ~~no compose api service~~ | resolved: prod compose builds/runs api + worker |
@@ -274,7 +276,7 @@ Cards/Stripe, postpaid credit lines, orgs/teams, BYOK, fine-tuning, batch API, o
 | TD-7 | Charge is capped at the hold; under-estimate undercharges | add `LedgerPort.charge()` overage path in S2-C |
 | ~~TD-8~~ | ~~no per-IP bucket~~ | resolved; IP limits are env-only, not dashboard-editable (TD-8b) |
 | TD-9 | Rate limit headers use `burst` as the limit value | expose sustained rate too when D6 is decided |
-| TD-10 | Redis client has no shutdown hook | wire `onApplicationShutdown` before deployment |
+| ~~TD-10~~ | ~~redis no shutdown~~ | resolved: shared `RedisConnection.onApplicationShutdown` + SIGTERM quit for the IP client |
 | ~~TD-11~~ | ~~No failover/retry~~ | resolved by S2-C |
 | TD-12 | Streaming id is derived from request id; provider chunk ids are dropped | accept or map when a second provider lands |
 | TD-13 | No retry of the same provider (only failover to the next) | revisit with real provider error rates |
@@ -347,8 +349,9 @@ credits) are used and flagged.
 | Command | Result | Date |
 |---|---|---|
 | `pnpm typecheck` | 6/6 projects clean (config, contracts, db, auth, ledger, providers, api) | 2026-12-02 |
-| `pnpm test:coverage` | 227 passed / 227, 35 files; 75.9% stmts / 83.1% branches | 2026-12-02 |
+| `pnpm test:coverage` | 241 passed / 241, 38 files; **88.4% stmts / 84.6% branches**, gate 85/80/80/85 | 2026-12-02 |
 | `docker compose build && up` | 381 MB image, api healthy, migrations, readyz `databaseReachable: true` | 2026-12-02 |
+| `readyz` | `databaseReachable: true`, `redisReachable: true`, providers 1 | 2026-12-02 |
 | `pnpm build` | `apps/web` tsc + vite build clean (243 kB JS / 74 kB gzip) | 2026-12-02 |
 | `pnpm load:smoke` | 20 conns / 10 s: **321 rps, p50 52 ms, p97.5 152 ms**, 0 non-2xx (after key cache + round-trip cuts) | 2026-12-02 |
 | per-IP limiter under load (before the dev bypass) | 120-burst bucket rejected 104,778 of 105,005 requests with 429 — it works | 2026-12-02 |
