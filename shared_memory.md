@@ -35,7 +35,7 @@ evidence.
 
 | Field | Value |
 |---|---|
-| Milestone | M0 100% · M1 100% · M2 ~85% (load NFR unmet) · M3 ~80% (real paid IPN pending) · M4 ~85% (console polish left) · launch hardening ~25% |
+| Milestone | M0–M3 done (one real paid IPN pending) · M4 ~95% · M5 (launch polish) ~40% |
 | Sprint | 1–4 core complete; live production payments; worker; DB-driven routing; **console shell shipped** |
 | Branch | `main` (trunk-based, PR per lane) |
 | Verified at | 2026-12-02, see §8 |
@@ -84,6 +84,7 @@ worktrees.
 | 2026-12-02 | **S1-E** `/console/me`, `/console/keys`, `/console/usage`, `/v1/credits/balance` | smoke shows 12.500000 after seed |
 | 2026-12-02 | **S1-F** compose verified on host ports 54320/63790, migration script, CI with Postgres+Redis services, `scripts/smoke.sh` | `ci.yml`, smoke PASS |
 | 2026-12-02 | ADR-0004..0006 (SWC metadata, Drizzle + SQL ledger, Better Auth + key split) | `docs/adr/` |
+| 2026-12-02 | Parallel round 2: admin IP limits, `/v1/embeddings`, SDK+CI integration job, console settings/readiness | 267 tests |
 | 2026-12-02 | Operability: shared RedisConnection (ping + graceful quit), `/readyz` DB+Redis reachability, `TRUST_PROXY_HEADERS`, lazy auth singleton | 241 tests, readyz live |
 | 2026-12-02 | Coverage push: console/keys/http-observability tests + exclusion audit → 88.4%, thresholds 85/80/80/85 | `pnpm test:coverage` |
 | 2026-12-02 | Round-trip cuts: hold uses one upsert-lock, settle uses `UPDATE … RETURNING` + one entry insert, usage+audit share a CTE; p50 82→52 ms, 220→321 rps | `load:smoke` |
@@ -119,7 +120,7 @@ worktrees.
 | 2026-12-02 | **S2-D** `@gateway/ratelimit` Redis token bucket (Lua, fail-open), `RateLimitGuard` on chat+models with headers | 6 tests; smoke burst rejects |
 | 2026-12-02 | **S2-A** `/v1/chat/completions`: estimate → hold → provider → settle → usage + audit, replay guard, charge capped at hold | 5 gateway tests + smoke charges 12.5 USD balance |
 
-Verification totals: **241 tests / 38 files**, coverage 88.4% stmts / 84.6% branches; container stack (381 MB) and load smoke (321 rps, p50 52 ms) verified, live production invoice + public IPN verified, worker run verified, coverage gate green (65/55/60/65), **6 projects typecheck clean**, 9-step end-to-end smoke PASS.
+Verification totals: **267 tests / 41 files**, coverage 89.2% stmts / 84.6% branches; container stack (381 MB), embeddings live, admin IP limits live, CI integration job, live production invoice + public IPN verified, worker run verified, coverage gate green (65/55/60/65), **6 projects typecheck clean**, 9-step end-to-end smoke PASS.
 
 ---
 
@@ -246,13 +247,13 @@ integrator.
 ### Sprint 5+ (remaining v1 scope)
 | ID | Item | Status |
 |---|---|---|
-| S5-1 | Console polish: model browser, provider health, openrouter.ai design pass via `rea` | `todo` |
+| S5-1 | Console polish: model browser, provider health, openrouter.ai design pass via `rea` | `partial` (admin IP limits + readiness shipped) |
 | S5-2 | Second live provider with real pricing rules + tokenizer differences | `todo` |
 | S5-3 | Embeddings endpoint | `todo` |
-| S5-4 | Load/chaos promoted to CI gates; meet the ≤80 ms overhead NFR (TD-36) | `todo` |
+| S5-4 | Load in CI (`integration` job) done; ≤80 ms overhead NFR still open (TD-36) | `partial` |
 | S5-5 | Named Cloudflare tunnel + DNS, TLS reverse proxy, VM go-live checklist | `blocked` (domain) |
 | S5-6 | One real paid IPN validation (production invoice `5994534438`) | `blocked` (payment) |
-| S5-7 | SDK types generated from the contract (TD-18) | `todo` |
+| ~~S5-7~~ | SDK types generated from the contract | `done` |
 
 ### Later / not v1
 Cards/Stripe, postpaid credit lines, orgs/teams, BYOK, fine-tuning, batch API, on-prem.
@@ -264,10 +265,10 @@ Cards/Stripe, postpaid credit lines, orgs/teams, BYOK, fine-tuning, batch API, o
 | ~~TD-1b~~ | ~~coverage below target~~ | resolved: 88.4% stmts with documented exclusions; gate 85/80/80/85 |
 | TD-2 | Image runs TypeScript via SWC loader, not a compiled artifact (673 MB image) | revisit after launch (ADR-0007) |
 | ~~TD-35~~ | ~~image contains devDeps/web~~ | resolved: 673→381 MB; ~87 MB test-only packages remain until TD-2 |
-| TD-8b | Per-IP limits are env-only (not admin-editable) | add to `platform_settings` when needed |
+| ~~TD-8b~~ | ~~IP limits env-only~~ | resolved: in `platform_settings`, live without restart |
 | ~~TD-38~~ | ~~forwarded headers always trusted~~ | resolved: `TRUST_PROXY_HEADERS=false` buckets on the socket peer |
 | ~~TD-39~~ | ~~readyz does not ping Redis~~ | resolved: bounded Redis ping in `/readyz` |
-| TD-36 | p97.5 152 ms vs the ≤80 ms NFR; ~11 DB round trips left plus 2 Redis calls per request | short further: pool tuning, prepared statements; long: compiled build/worker split |
+| TD-36 | p97.5 152–181 ms vs the ≤80 ms NFR; 2 Redis bucket calls + ledger transactions per request | prepared statements, merge the two buckets into one Lua call |
 | TD-37 | `lastUsedAt` only updates on a key-cache miss (up to 60 s stale) | acceptable; revisit with async touch |
 | ~~TD-3~~ | ~~no compose api service~~ | resolved: prod compose builds/runs api + worker |
 | TD-4 | `seed:credit` is non-idempotent by design | replaced by real top-ups in S3-1 |
@@ -284,7 +285,7 @@ Cards/Stripe, postpaid credit lines, orgs/teams, BYOK, fine-tuning, batch API, o
 | TD-15 | No distributed tracing/spans (only request ids + metrics) | before M6 hardening |
 | ~~TD-16~~ | ~~metrics unauthenticated~~ | resolved: `METRICS_TOKEN` header check |
 | TD-17 | Access log path label uses the matched route; unmatched paths collapse to the raw path | acceptable, watch cardinality |
-| TD-18 | No generated SDK types from the contract | Sprint 4 |
+| ~~TD-18~~ | ~~no SDK types~~ | resolved: `@gateway/sdk` + CI drift gate |
 | ~~TD-19~~ | ~~routing ignores the catalog~~ | resolved: routing is DB-driven (ADR-0010) |
 | ~~TD-33~~ | ~~route priority unused~~ | resolved: holder sorts candidates by `model_routes.priority` |
 | TD-30 | Quick tunnel hostname changes on restart; invoices created against an old URL are dead | named tunnel + DNS on the VM |
@@ -349,7 +350,10 @@ credits) are used and flagged.
 | Command | Result | Date |
 |---|---|---|
 | `pnpm typecheck` | 6/6 projects clean (config, contracts, db, auth, ledger, providers, api) | 2026-12-02 |
-| `pnpm test:coverage` | 241 passed / 241, 38 files; **88.4% stmts / 84.6% branches**, gate 85/80/80/85 | 2026-12-02 |
+| `pnpm test:coverage` | 267 passed / 267, 41 files; **89.2% stmts / 84.6% branches**, gate 85/80/80/85 | 2026-12-02 |
+| `/v1/embeddings` live | 2 inputs → 8-dim vectors, billed 4 micro, balance dropped | 2026-12-02 |
+| admin IP limits | PUT `/admin/settings` 300/900 → persisted and returned | 2026-12-02 |
+| `pnpm sdk:generate` | deterministic types from the contract (29 paths) + CI drift gate | 2026-12-02 |
 | `docker compose build && up` | 381 MB image, api healthy, migrations, readyz `databaseReachable: true` | 2026-12-02 |
 | `readyz` | `databaseReachable: true`, `redisReachable: true`, providers 1 | 2026-12-02 |
 | `pnpm build` | `apps/web` tsc + vite build clean (243 kB JS / 74 kB gzip) | 2026-12-02 |

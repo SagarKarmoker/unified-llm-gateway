@@ -69,6 +69,9 @@ pnpm pay:check
 
 # load smoke on the billed chat path (raises limits for the run, then restores them)
 pnpm load:smoke
+
+# regenerate typed SDK from the contract
+pnpm sdk:generate
 ```
 
 The console needs the api running; Vite proxies same-origin paths so cookies stay first-party.
@@ -93,6 +96,7 @@ rate limits are admin-editable at `/admin/settings`; per-model pricing is append
 | payments | `POST /payments/intents`, `POST /payments/nowpayments/ipn` (raw body, HMAC-SHA512) | session / provider signature |
 | public | `GET /v1/models`, `GET /v1/credits/balance` | bearer API key + scope |
 | public | `POST /v1/chat/completions` (`stream=false` JSON, `stream=true` SSE, billed per token) | bearer API key + `chat` scope |
+| public | `POST /v1/embeddings` (billed per prompt token) | bearer API key |
 
 Public routes are rate limited per API key (Redis token bucket) and return `429` with `Retry-After`
 and `x-ratelimit-*` headers. Every request carries `x-request-id`; `/metrics` exposes RED metrics plus
@@ -114,6 +118,10 @@ packages/ledger        append-only credit ledger port + in-memory reference impl
 packages/providers     provider ports, mock provider, model→provider registry
 packages/ops           hold reaper, internal + provider reconciliation
 packages/payments      NowPayments/mock providers, IPN signatures, provider factory
+packages/sdk           generated types for the committed OpenAPI contract
+packages/ratelimit     Redis token bucket (per-key + per-IP)
+packages/observability Prometheus registry, redaction, JSON logger
+packages/ops           hold reaper, reconciliation, intent expiry
 infra/docker/compose   local postgres + redis
 docs/                  SDLC, requirements, architecture, ADRs, runbooks
 shared_memory.md       agile board and agent handoff protocol

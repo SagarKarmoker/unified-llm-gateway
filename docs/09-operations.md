@@ -47,7 +47,9 @@ maintenance work. Jobs never overlap themselves — a tick during a long run is 
   Trusting those headers is only safe behind Cloudflare/the reverse proxy (TD-38). In development
   (`NODE_ENV !== production`) loopback traffic bypasses the IP bucket so smoke/load runs measure the
   billed path; production never bypasses.
-- Per-key: admin-editable settings, enforced by `RateLimitGuard`.
+- Per-key **and per-IP**: admin-editable in `platform_settings` (`rateLimitBurst`,
+  `rateLimitPerMinute`, `rateLimitIpBurst`, `rateLimitIpPerMinute`); per-key is enforced by
+  `RateLimitGuard`, per-IP by the pre-auth middleware with the same 15 s settings cache.
 - `/metrics` requires `x-metrics-token` when `METRICS_TOKEN` is set; leave it unset only on a
   network-restricted deployment.
 - `TRUST_PROXY_HEADERS=true` is correct **only** behind Cloudflare/the tunnel, which overwrite
