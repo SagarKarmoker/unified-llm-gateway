@@ -13,39 +13,39 @@ trap cleanup EXIT
 json() { python3 -c "import sys,json;d=json.load(sys.stdin);print(eval('d'+sys.argv[1]))" "$1"; }
 fail() { echo "FAIL: $1" >&2; exit 1; }
 
-echo "1/10 signup"
+echo "1/11 signup"
 SIGNUP=$(curl -sS -c "$COOKIE_JAR" -X POST "$BASE_URL/api/auth/sign-up/email" \
   -H 'content-type: application/json' \
   -d "{\"name\":\"Smoke\",\"email\":\"$EMAIL\",\"password\":\"correct-horse-battery\"}")
 USER_ID=$(echo "$SIGNUP" | json "['user']['id']") || fail "signup returned no user"
 [ -n "$USER_ID" ] || fail "signup returned empty user id"
 
-echo "2/10 session"
+echo "2/11 session"
 ME=$(curl -sS -b "$COOKIE_JAR" "$BASE_URL/console/me")
 [ "$(echo "$ME" | json "['user']['id']")" = "$USER_ID" ] || fail "session does not match user"
 [ "$(echo "$ME" | json "['balance']['availableUsd']")" = "0.000000" ] || fail "expected zero balance"
 
-echo "3/10 create api key"
+echo "3/11 create api key"
 KEY_JSON=$(curl -sS -b "$COOKIE_JAR" -X POST "$BASE_URL/console/keys" \
   -H 'content-type: application/json' -d '{"name":"smoke"}')
 SECRET=$(echo "$KEY_JSON" | json "['secret']")
 KEY_ID=$(echo "$KEY_JSON" | json "['id']")
 [ -n "$SECRET" ] || fail "no secret returned"
 
-echo "4/10 guarded models"
+echo "4/11 guarded models"
 MODELS=$(curl -sS -H "authorization: Bearer $SECRET" "$BASE_URL/v1/models")
 echo "$MODELS" | grep -q 'mock/echo' || fail "mock model missing from /v1/models"
 
-echo "5/10 unauthenticated access is rejected"
+echo "5/11 unauthenticated access is rejected"
 CODE=$(curl -sS -o /dev/null -w '%{http_code}' -H 'authorization: Bearer sk_ullm_bogusbogusbogus' "$BASE_URL/v1/models")
 [ "$CODE" = "401" ] || fail "expected 401, got $CODE"
 
-echo "6/10 seed credit"
+echo "6/11 seed credit"
 (cd "$(dirname "$0")/.." && pnpm seed:credit "$USER_ID" 12.5 >/dev/null) || fail "seed credit failed"
 BALANCE=$(curl -sS -H "authorization: Bearer $SECRET" "$BASE_URL/v1/credits/balance" | json "['availableUsd']")
 [ "$BALANCE" = "12.500000" ] || fail "expected 12.500000 balance, got $BALANCE"
 
-echo "7/10 chat completion is billed"
+echo "7/11 chat completion is billed"
 CHAT=$(curl -sS -H "authorization: Bearer $SECRET" -H 'content-type: application/json' \
   -X POST "$BASE_URL/v1/chat/completions" \
   -d '{"model":"mock/echo","messages":[{"role":"user","content":"hello from smoke"}]}')
@@ -54,12 +54,22 @@ CHARGED=$(echo "$CHAT" | json "['gateway']['charged_micro']") || fail "chat comp
 AFTER=$(curl -sS -H "authorization: Bearer $SECRET" "$BASE_URL/v1/credits/balance" | json "['availableMicro']")
 [ "$AFTER" -eq $((12500000 - CHARGED)) ] || fail "balance mismatch: expected $((12500000 - CHARGED)), got $AFTER"
 
-echo "8/10 usage endpoint"
+echo "8/11 usage endpoint"
 USAGE=$(curl -sS -b "$COOKIE_JAR" "$BASE_URL/console/usage")
 echo "$USAGE" | grep -q '"totals"' || fail "usage endpoint broken"
 echo "$USAGE" | grep -q "$CHARGED" || fail "usage record missing the charge"
 
-echo "9/10 rate limit rejects a burst"
+echo "9/11 streaming is billed"
+BEFORE=$(curl -sS -H "authorization: Bearer $SECRET" "$BASE_URL/v1/credits/balance" | json "['availableMicro']")
+STREAM=$(curl -sSN -H "authorization: Bearer $SECRET" -H 'content-type: application/json' \
+  -X POST "$BASE_URL/v1/chat/completions" \
+  -d '{"model":"mock/echo","messages":[{"role":"user","content":"stream from smoke"}],"stream":true}')
+echo "$STREAM" | grep -q '"chat.completion.chunk"' || fail "stream returned no chunks"
+echo "$STREAM" | grep -q 'data: \[DONE\]' || fail "stream did not terminate with [DONE]"
+STREAM_AFTER=$(curl -sS -H "authorization: Bearer $SECRET" "$BASE_URL/v1/credits/balance" | json "['availableMicro']")
+[ "$STREAM_AFTER" -lt "$BEFORE" ] || fail "stream was not billed ($BEFORE -> $STREAM_AFTER)"
+
+echo "10/11 rate limit rejects a burst"
 DENIED=0
 for _ in $(seq 1 30); do
   CODE=$(curl -sS -o /dev/null -w '%{http_code}' -H "authorization: Bearer $SECRET" "$BASE_URL/v1/models")
@@ -67,7 +77,7 @@ for _ in $(seq 1 30); do
 done
 [ "$DENIED" -ge 1 ] || fail "rate limiter never rejected a 30-request burst"
 
-echo "10/10 revoke key"
+echo "11/11 revoke key"
 curl -sS -o /dev/null -b "$COOKIE_JAR" -X DELETE "$BASE_URL/console/keys/$KEY_ID"
 CODE=$(curl -sS -o /dev/null -w '%{http_code}' -H "authorization: Bearer $SECRET" "$BASE_URL/v1/models")
 [ "$CODE" = "401" ] || fail "revoked key still works (got $CODE)"

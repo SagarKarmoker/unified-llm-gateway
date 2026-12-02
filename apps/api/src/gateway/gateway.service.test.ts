@@ -140,6 +140,85 @@ if (!url) {
       expect(await ledger.checkInvariant(userId)).toBe(true);
     });
 
+    it('streams, charges once, and records the completion', async () => {
+      const userId = await createFundedUser(1_000_000n);
+      const requestId = `req_${randomUUID()}`;
+      const chunks: string[] = [];
+
+      const result = await service.stream(
+        { userId, apiKeyId: 'key_test', requestId, request: { ...request, stream: true } },
+        (chunk) => chunks.push(chunk.delta),
+      );
+
+      expect(result.aborted).toBe(false);
+      expect(chunks.join('')).toBe('mock response to: hello');
+      expect(result.chargedMicro).toBeGreaterThan(0n);
+
+      const balance = await ledger.balance(userId);
+      expect(balance.reservedMicro).toBe(0n);
+      expect(balance.availableMicro).toBe(1_000_000n - result.chargedMicro);
+      expect(await ledger.checkInvariant(userId)).toBe(true);
+
+      const usage = await pool.query(`SELECT * FROM usage_records WHERE request_id = $1`, [requestId]);
+      expect(usage.rows).toHaveLength(1);
+      const audit = await pool.query(`SELECT action FROM audit_log WHERE target = $1`, [requestId]);
+      expect(audit.rows[0].action).toBe('chat.completion');
+    });
+
+    it('settles delivered tokens only when the client aborts', async () => {
+      const userId = await createFundedUser(1_000_000n);
+      const requestId = `req_${randomUUID()}`;
+      const controller = new AbortController();
+      let delivered = '';
+
+      const result = await service.stream(
+        {
+          userId,
+          apiKeyId: 'key_test',
+          requestId,
+          request: { ...request, stream: true },
+          signal: controller.signal,
+        },
+        (chunk) => {
+          delivered += chunk.delta;
+          controller.abort();
+        },
+      );
+
+      expect(result.aborted).toBe(true);
+      expect(delivered.length).toBeGreaterThan(0);
+      expect(result.completion.content).toBe(delivered);
+      expect(result.chargedMicro).toBeGreaterThan(0n);
+
+      const balance = await ledger.balance(userId);
+      expect(balance.reservedMicro).toBe(0n);
+      expect(await ledger.checkInvariant(userId)).toBe(true);
+      const audit = await pool.query(`SELECT action FROM audit_log WHERE target = $1`, [requestId]);
+      expect(audit.rows[0].action).toBe('chat.completion.aborted');
+    });
+
+    it('releases the hold when streaming fails before the first chunk', async () => {
+      const userId = await createFundedUser(1_000_000n);
+      const requestId = `req_${randomUUID()}`;
+
+      await expect(
+        service.stream(
+          {
+            userId,
+            apiKeyId: 'key_test',
+            requestId,
+            request: { ...request, model: 'failing/model', stream: true },
+          },
+          () => undefined,
+        ),
+      ).rejects.toMatchObject({ code: 'provider_unavailable' });
+
+      expect(await ledger.balance(userId)).toEqual({
+        availableMicro: 1_000_000n,
+        reservedMicro: 0n,
+      });
+    });
+
     it('caps the charge at the reserved amount instead of overdrawing', async () => {
       const userId = await createFundedUser(1_000_000n);
       const requestId = `req_${randomUUID()}`;

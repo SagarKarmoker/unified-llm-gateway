@@ -1,8 +1,15 @@
 import { randomUUID } from 'node:crypto';
-import { applyMargin, GatewayError, type ChatCompletionRequest, type NormalizedCompletion } from '@gateway/contracts';
+import {
+  applyMargin,
+  GatewayError,
+  type ChatCompletionRequest,
+  type NormalizedChunk,
+  type NormalizedCompletion,
+  type TokenUsage,
+} from '@gateway/contracts';
 import { InsufficientFundsError, InvalidHoldError, type LedgerPort } from '@gateway/ledger';
-import type { LlmProvider, ProviderRegistry } from '@gateway/providers';
 import type { SqlClient } from '@gateway/ledger';
+import type { LlmProvider, ProviderRegistry } from '@gateway/providers';
 
 export interface SqlClientProvider {
   readonly pool: SqlClient;
@@ -13,12 +20,15 @@ export interface CompleteInput {
   readonly apiKeyId: string;
   readonly requestId: string;
   readonly request: ChatCompletionRequest;
+  /** Present for streaming requests; aborting it stops the provider call. */
+  readonly signal?: AbortSignal;
 }
 
 export interface CompletionResult {
   readonly completion: NormalizedCompletion;
   readonly chargedMicro: bigint;
   readonly requestId: string;
+  readonly aborted: boolean;
 }
 
 /** Rough token estimate used only to size the initial hold. */
@@ -26,13 +36,16 @@ export function estimateTokens(text: string): number {
   return Math.max(1, Math.ceil(text.length / 4));
 }
 
+export function estimatePromptTokens(request: ChatCompletionRequest): number {
+  return request.messages.reduce((total, message) => total + estimateTokens(message.content), 0);
+}
+
 /**
  * Orchestrates one billable request:
  *   duplicate check → resolve provider → hold → call → settle → usage record → audit.
  *
- * The hold is sized from prompt tokens plus the requested completion budget, then settled
- * against real usage. If the real charge would exceed the hold (under-estimate), the charge is
- * capped at the reserved amount and the shortfall is recorded — see TD-7.
+ * Non-streaming and streaming share the same money path. A client abort settles the tokens
+ * actually delivered instead of releasing the whole hold.
  */
 export class GatewayService {
   constructor(
@@ -45,13 +58,87 @@ export class GatewayService {
 
   async complete(input: CompleteInput): Promise<CompletionResult> {
     await this.assertNotReplayed(input.requestId);
-
     const provider = this.registry.resolve(input.request.model);
-    const holdAmount = this.estimatePrice(input.request, provider);
+    const hold = await this.acquireHold(input, provider);
 
-    let hold;
+    let completion: NormalizedCompletion;
     try {
-      hold = await this.ledger.hold({
+      completion = await provider.chat(input.request, AbortSignal.timeout(this.timeoutMs));
+    } catch (error) {
+      await this.ledger.settle(hold.id, 0n);
+      throw new GatewayError('provider_unavailable', 'Upstream provider failed', {
+        provider: provider.id,
+        reason: error instanceof Error ? error.message : 'unknown',
+      });
+    }
+
+    return this.finalize(input, provider, completion, hold, false);
+  }
+
+  /**
+   * Streams chunks through `onChunk` and settles once. Never retries: a failure after the
+   * first token would duplicate text, and an abort must only charge what was delivered.
+   */
+  async stream(
+    input: CompleteInput,
+    onChunk: (chunk: NormalizedChunk) => void,
+  ): Promise<CompletionResult> {
+    await this.assertNotReplayed(input.requestId);
+    const provider = this.registry.resolve(input.request.model);
+    const hold = await this.acquireHold(input, provider);
+
+    let content = '';
+    let usage: TokenUsage | undefined;
+    let finishReason: NormalizedCompletion['finishReason'] = 'stop';
+    let aborted = false;
+
+    const signal = input.signal
+      ? AbortSignal.any([input.signal, AbortSignal.timeout(this.timeoutMs)])
+      : AbortSignal.timeout(this.timeoutMs);
+
+    try {
+      for await (const chunk of provider.streamChat(input.request, signal)) {
+        if (input.signal?.aborted) {
+          aborted = true;
+          break;
+        }
+        if (chunk.delta) content += chunk.delta;
+        if (chunk.usage) usage = chunk.usage;
+        if (chunk.finishReason) finishReason = chunk.finishReason;
+        onChunk(chunk);
+        if (chunk.done) break;
+      }
+    } catch (error) {
+      if (input.signal?.aborted) {
+        aborted = true;
+      } else {
+        await this.ledger.settle(hold.id, 0n);
+        throw new GatewayError('provider_unavailable', 'Upstream provider failed mid-stream', {
+          provider: provider.id,
+          reason: error instanceof Error ? error.message : 'unknown',
+        });
+      }
+    }
+
+    const completion: NormalizedCompletion = {
+      id: `cmpl_${input.requestId}`,
+      model: input.request.model,
+      provider: provider.id,
+      content,
+      finishReason: aborted ? 'error' : finishReason,
+      usage: usage ?? {
+        promptTokens: estimatePromptTokens(input.request),
+        completionTokens: estimateTokens(content),
+      },
+    };
+
+    return this.finalize(input, provider, completion, hold, aborted);
+  }
+
+  private async acquireHold(input: CompleteInput, provider: LlmProvider) {
+    const holdAmount = this.estimatePrice(input.request, provider);
+    try {
+      return await this.ledger.hold({
         userId: input.userId,
         amountMicro: holdAmount,
         ref: input.requestId,
@@ -65,19 +152,15 @@ export class GatewayService {
       }
       throw error;
     }
+  }
 
-    let completion: NormalizedCompletion;
-    try {
-      completion = await provider.chat(input.request, AbortSignal.timeout(this.timeoutMs));
-    } catch (error) {
-      // Release everything: the caller is not charged for a failed call.
-      await this.ledger.settle(hold.id, 0n);
-      throw new GatewayError('provider_unavailable', 'Upstream provider failed', {
-        provider: provider.id,
-        reason: error instanceof Error ? error.message : 'unknown',
-      });
-    }
-
+  private async finalize(
+    input: CompleteInput,
+    provider: LlmProvider,
+    completion: NormalizedCompletion,
+    hold: { id: string; amountMicro: bigint },
+    aborted: boolean,
+  ): Promise<CompletionResult> {
     const costMicro = provider.estimateCostMicro(completion.usage, input.request.model);
     const priceMicro = applyMargin(costMicro, this.marginBps);
     const chargedMicro = priceMicro > hold.amountMicro ? hold.amountMicro : priceMicro;
@@ -87,17 +170,17 @@ export class GatewayService {
     } catch (error) {
       if (error instanceof InvalidHoldError) {
         throw new GatewayError('internal_error', 'Ledger settlement failed', {
-          holdId: hold.id,
+          requestId: input.requestId,
         });
       }
       throw error;
     }
 
     const shortfallMicro = priceMicro - chargedMicro;
-    await this.recordUsage(input, provider, completion, costMicro, chargedMicro, shortfallMicro);
-    await this.recordAudit(input, provider, chargedMicro, shortfallMicro);
+    await this.recordUsage(input, provider, completion, costMicro, chargedMicro);
+    await this.recordAudit(input, provider, completion, chargedMicro, shortfallMicro, aborted);
 
-    return { completion, chargedMicro, requestId: input.requestId };
+    return { completion, chargedMicro, requestId: input.requestId, aborted };
   }
 
   private async assertNotReplayed(requestId: string): Promise<void> {
@@ -111,10 +194,7 @@ export class GatewayService {
   }
 
   private estimatePrice(request: ChatCompletionRequest, provider: LlmProvider): bigint {
-    const promptTokens = request.messages.reduce(
-      (total, message) => total + estimateTokens(message.content),
-      0,
-    );
+    const promptTokens = estimatePromptTokens(request);
     const completionBudget = Math.min(request.max_tokens ?? 512, 8_192);
     const cost = provider.estimateCostMicro(
       { promptTokens, completionTokens: completionBudget },
@@ -129,7 +209,6 @@ export class GatewayService {
     completion: NormalizedCompletion,
     costMicro: bigint,
     chargedMicro: bigint,
-    shortfallMicro: bigint,
   ): Promise<void> {
     try {
       await this.db.pool.query(
@@ -150,10 +229,8 @@ export class GatewayService {
         ],
       );
     } catch (error) {
-      // Money already moved; surface the inconsistency instead of hiding it.
       console.error('usage_record_insert_failed', {
         requestId: input.requestId,
-        shortfallMicro: shortfallMicro.toString(),
         error: error instanceof Error ? error.message : String(error),
       });
       throw new GatewayError('internal_error', 'Usage recording failed after settlement');
@@ -163,8 +240,10 @@ export class GatewayService {
   private async recordAudit(
     input: CompleteInput,
     provider: LlmProvider,
+    completion: NormalizedCompletion,
     chargedMicro: bigint,
     shortfallMicro: bigint,
+    aborted: boolean,
   ): Promise<void> {
     await this.db.pool.query(
       `INSERT INTO audit_log (id, actor_id, action, target, metadata)
@@ -172,12 +251,13 @@ export class GatewayService {
       [
         `audit_${randomUUID()}`,
         input.userId,
-        'chat.completion',
+        aborted ? 'chat.completion.aborted' : 'chat.completion',
         input.requestId,
         JSON.stringify({
           apiKeyId: input.apiKeyId,
           provider: provider.id,
           model: input.request.model,
+          finishReason: completion.finishReason,
           chargedMicro: chargedMicro.toString(),
           ...(shortfallMicro > 0n ? { shortfallMicro: shortfallMicro.toString() } : {}),
         }),

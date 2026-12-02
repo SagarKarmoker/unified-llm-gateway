@@ -53,7 +53,7 @@ pnpm seed:credit <user-id> 12.5
 | identity | `/api/auth/*` (sign-up, sign-in, get-session, sign-out) | Better Auth |
 | console | `GET /console/me`, `GET/POST /console/keys`, `DELETE /console/keys/:id`, `GET /console/usage` | session cookie |
 | public | `GET /v1/models`, `GET /v1/credits/balance` | bearer API key + scope |
-| public | `POST /v1/chat/completions` (non-streaming, billed per token) | bearer API key + `chat` scope |
+| public | `POST /v1/chat/completions` (`stream=false` JSON, `stream=true` SSE, billed per token) | bearer API key + `chat` scope |
 
 Public routes are rate limited per API key (Redis token bucket) and return `429` with `Retry-After`
 and `x-ratelimit-*` headers.
