@@ -1,6 +1,6 @@
 # Single 4 GB VM topology (ADR-0007). Only the api port is published; Postgres and Redis stay
 # on the internal network. Memory limits exist so a leak restarts one service, not the host.
-name: unified-llm-gateway
+name: unified-llm-gateway-prod
 
 services:
   api:
@@ -31,7 +31,10 @@ services:
     build:
       context: ../../..
       dockerfile: infra/docker/images/api.Dockerfile
-    command: ["node", "-r", "@swc-node/register", "apps/worker/src/main.ts"]
+    command: ["node", "-r", "/app/infra/docker/register.cjs", "apps/worker/src/main.ts"]
+    healthcheck:
+      # The worker exposes no HTTP port; the image's api healthcheck does not apply.
+      disable: true
     env_file:
       - ../../../.env
     environment:

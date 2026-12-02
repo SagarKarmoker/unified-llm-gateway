@@ -35,7 +35,7 @@ evidence.
 
 | Field | Value |
 |---|---|
-| Milestone | M0/M1 complete, M2 ~60%, M3 ~70% (payments built, credentials pending), M4 started |
+| Milestone | M0–M4 core complete: live production payments, worker, DB routing, console, **deployable image verified** |
 | Sprint | 1–4 core complete; live production payments; worker; DB-driven routing; **console shell shipped** |
 | Branch | `main` (trunk-based, PR per lane) |
 | Verified at | 2026-12-02, see §8 |
@@ -82,6 +82,7 @@ worktrees.
 | 2026-12-02 | **S1-E** `/console/me`, `/console/keys`, `/console/usage`, `/v1/credits/balance` | smoke shows 12.500000 after seed |
 | 2026-12-02 | **S1-F** compose verified on host ports 54320/63790, migration script, CI with Postgres+Redis services, `scripts/smoke.sh` | `ci.yml`, smoke PASS |
 | 2026-12-02 | ADR-0004..0006 (SWC metadata, Drizzle + SQL ledger, Better Auth + key split) | `docs/adr/` |
+| 2026-12-02 | **Deployment verified**: prod compose (isolated project/volumes), explicit SWC register file, worker healthcheck disabled, image boots and serves | `docker compose ... ps` healthy |
 | 2026-12-02 | Route priority: per-alias `model_routes.priority` now orders failover (registry holder sorts) | catalog test: route priority beats provider priority |
 | 2026-12-02 | `payments.expire` worker task + `IntentSweeper` (+ audit); console model creation and pricing editor | 2 sweeper tests; worker `task_done`; admin flow live |
 | 2026-12-02 | Dev DB reconciled clean (0 credited-without-ledger, 0 orphans, 0 stale intents) and live invoice preserved | `matched: true` |
@@ -111,7 +112,7 @@ worktrees.
 | 2026-12-02 | **S2-D** `@gateway/ratelimit` Redis token bucket (Lua, fail-open), `RateLimitGuard` on chat+models with headers | 6 tests; smoke burst rejects |
 | 2026-12-02 | **S2-A** `/v1/chat/completions`: estimate → hold → provider → settle → usage + audit, replay guard, charge capped at hold | 5 gateway tests + smoke charges 12.5 USD balance |
 
-Verification totals: **160 tests / 27 files**, console build + admin flow + worker tasks verified, live production invoice + public IPN verified, worker run verified, coverage gate green (65/55/60/65), **6 projects typecheck clean**, 9-step end-to-end smoke PASS.
+Verification totals: **161 tests / 28 files**, console build + admin flow + worker tasks + container stack verified, live production invoice + public IPN verified, worker run verified, coverage gate green (65/55/60/65), **6 projects typecheck clean**, 9-step end-to-end smoke PASS.
 
 ---
 
@@ -252,7 +253,8 @@ Cards/Stripe, postpaid credit lines, orgs/teams, BYOK, fine-tuning, batch API, o
 |---|---|---|
 
 | TD-1b | Overall coverage 67.3% vs the 80% target in `docs/07-testing.md`; ledger/providers already ≥90% | raise with controller + worker tests |
-| TD-2 | Image runs TypeScript via SWC loader, not a compiled artifact | revisit after launch (ADR-0007) |
+| TD-2 | Image runs TypeScript via SWC loader, not a compiled artifact (673 MB image) | revisit after launch (ADR-0007) |
+| TD-35 | Prod image contains devDependencies (vitest, vite, web) because install is unfiltered | filter the install or add a build stage |
 | TD-3 | No compose `api` service | acceptable until build exists |
 | TD-4 | `seed:credit` is non-idempotent by design | replaced by real top-ups in S3-1 |
 | TD-5 | Admin role has no self-service path | S3-4 |
@@ -333,8 +335,9 @@ credits) are used and flagged.
 | Command | Result | Date |
 |---|---|---|
 | `pnpm typecheck` | 6/6 projects clean (config, contracts, db, auth, ledger, providers, api) | 2026-12-02 |
-| `pnpm test:coverage` | 160 passed / 160, 27 files; coverage gate green | 2026-12-02 |
-| `pnpm build` | `apps/web` tsc + vite build clean (240 kB JS / 74 kB gzip) | 2026-12-02 |
+| `pnpm test:coverage` | 161 passed / 161, 28 files; coverage gate green | 2026-12-02 |
+| `pnpm build` | `apps/web` tsc + vite build clean (243 kB JS / 74 kB gzip) | 2026-12-02 |
+| `pnpm compose:prod:up` | image builds, migrations run, api `healthy`, `/readyz` live, signup→key→402→credit→chat ok, worker `matched: true` | 2026-12-02 |
 | web dev proxy | `localhost:5173` → signup through proxy → `/console/me` 200 with balance | 2026-12-02 |
 | `pnpm dev:worker` | boots, schedules 3 jobs, `task_done` for reap + reconciliation, SIGTERM shuts down cleanly | 2026-12-02 |
 | `pnpm db:migrate` | 2 migrations applied; 13 tables, FKs + check constraints present | 2026-12-02 |

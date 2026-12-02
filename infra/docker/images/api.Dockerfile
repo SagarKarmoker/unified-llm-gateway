@@ -31,4 +31,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD curl -fsS http://127.0.0.1:3000/healthz || exit 1
 
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
-CMD ["node", "-r", "@swc-node/register", "apps/api/src/main.ts"]
+CMD ["node", "-r", "/app/infra/docker/register.cjs", "apps/api/src/main.ts"]

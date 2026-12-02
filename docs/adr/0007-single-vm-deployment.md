@@ -42,3 +42,7 @@ is published, behind a reverse proxy for TLS.
 - Memory limits are enforced in compose so a leak restarts one service instead of OOM-killing the host.
 - `NOWPAYMENTS_*`, `BETTER_AUTH_SECRET`, `DATABASE_URL` are supplied as compose secrets/env, never
   baked into the image.
+- The runtime uses an explicit register file (`infra/docker/register.cjs`) because `@swc-node/register`
+  could not be relied on to discover `.swcrc`/tsconfig inside the image; without decorator metadata
+  Nest fails to parse `@Module`. The prod compose project is named `unified-llm-gateway-prod` so its
+  Postgres volume never aliases the dev stack's.

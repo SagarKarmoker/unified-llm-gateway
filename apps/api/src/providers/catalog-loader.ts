@@ -76,7 +76,10 @@ export class ProviderCatalogLoader {
     if (registry.list().length === 0) {
       // Keep a fresh database usable: the mock alias works without any configuration.
       this.warn('provider_catalog_empty', { fallback: 'mock/echo' });
-      registry.register(new MockProvider());
+      // Register through the wrapper so /v1/models and routing agree on the alias.
+      registry.register(
+        new ConfiguredProvider(new MockProvider(), new Map([['mock/echo', 'echo']]), 'mock'),
+      );
     }
 
     return registry;

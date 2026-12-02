@@ -4,7 +4,7 @@ set -eu
 
 if [ "${SKIP_MIGRATIONS:-false}" != "true" ]; then
   echo "applying migrations"
-  node -r @swc-node/register packages/db/src/migrate.ts
+  node -r /app/infra/docker/register.cjs /app/packages/db/src/migrate.ts
 fi
 
 exec "$@"

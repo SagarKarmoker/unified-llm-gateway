@@ -55,6 +55,13 @@ Budgets: api 1 GB, postgres 1.5 GB, redis 320 MB, ~1 GB host reserve. Postgres a
 published; put a TLS reverse proxy in front of the api. Migrations run from the image entrypoint
 before the process starts (`SKIP_MIGRATIONS=true` to bypass).
 
+The image runs TypeScript through an **explicit** SWC register config
+(`infra/docker/register.cjs`, decorator metadata enabled) rather than relying on ambient
+`.swcrc`/tsconfig discovery, which is unreliable inside containers. `pnpm compose:prod:up` was
+verified end-to-end: migrations applied, `/readyz` healthy with `paymentsEnvironment: live`, signup →
+key → `402` without balance → credit → successful completion, and the worker reported
+`matched: true`.
+
 Backups: `docker compose exec postgres pg_dump -U gateway gateway | gzip > backup.sql.gz` on a
 schedule plus a weekly volume snapshot; both copied off-host.
 
