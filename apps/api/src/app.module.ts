@@ -7,6 +7,7 @@ import { RateLimitGuard } from './ratelimit/rate-limit.guard';
 import { ChatController } from './gateway/chat.controller';
 import { EmbeddingsController } from './gateway/embeddings.controller';
 import { CreditsController } from './credits/credits.controller';
+import { ConsoleInvoicesController } from './console/invoices.controller';
 import { ConsoleUsageController } from './console/usage.controller';
 import { DbModule } from './db.module';
 import { HealthController } from './health.controller';
@@ -45,6 +46,7 @@ import type { LedgerPort } from '@gateway/ledger';
     ModelsController,
     KeysController,
     ConsoleUsageController,
+    ConsoleInvoicesController,
     CreditsController,
     ChatController,
     EmbeddingsController,

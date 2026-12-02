@@ -47,6 +47,34 @@ export interface UsageRow {
 export interface Usage {
   totals: UsageTotals;
   data: UsageRow[];
+  /** Absent on older API builds; the pager then stays hidden. */
+  page?: UsagePage;
+}
+
+export interface UsagePage {
+  limit: number;
+  offset: number;
+  total: number;
+}
+
+export interface DailyUsagePoint {
+  day: string;
+  requests: number;
+  chargedUsd: string;
+}
+
+export interface DailyUsage {
+  data: DailyUsagePoint[];
+}
+
+export interface InvoiceRecord {
+  id: string;
+  status: string;
+  amountMicro: string;
+  amountUsd: string;
+  provider: string;
+  externalId: string | null;
+  createdAt: string;
 }
 
 export interface ProviderHealthRow {

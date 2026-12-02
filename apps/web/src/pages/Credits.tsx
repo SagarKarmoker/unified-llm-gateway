@@ -1,7 +1,18 @@
 import { useState } from 'react';
 import { api, errorMessage, microToUsd, timestamp } from '../api';
-import { CopyButton, ErrorBox, PageHeader, Snippet, StatCard } from '../components/ui';
-import type { Me } from '../types';
+import {
+  Badge,
+  CopyButton,
+  EmptyState,
+  ErrorBox,
+  Loading,
+  PageHeader,
+  Snippet,
+  StatCard,
+  TableWrap,
+} from '../components/ui';
+import { useApi } from '../hooks/useApi';
+import type { InvoiceRecord, Me } from '../types';
 
 interface Invoice {
   intentId: string;
@@ -11,6 +22,31 @@ interface Invoice {
   payAddress?: string;
   invoiceUrl?: string;
   expiresAt?: string;
+}
+
+type Tone = 'good' | 'bad' | 'warn' | 'neutral';
+
+/** Provider statuses are open-ended text, so anything unrecognised falls back to a neutral badge. */
+function statusTone(status: string): Tone {
+  switch (status.toLowerCase()) {
+    case 'finished':
+    case 'credited':
+    case 'confirmed':
+      return 'good';
+    case 'pending':
+    case 'waiting':
+    case 'confirming':
+    case 'sending':
+    case 'partially_paid':
+    case 'review':
+      return 'warn';
+    case 'failed':
+    case 'expired':
+    case 'refunded':
+      return 'bad';
+    default:
+      return 'neutral';
+  }
 }
 
 export function CreditsPage({
@@ -24,6 +60,8 @@ export function CreditsPage({
   const [invoice, setInvoice] = useState<Invoice | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const history = useApi<{ data: InvoiceRecord[] }>('/console/invoices');
+  const invoices = history.data?.data ?? [];
 
   const topUp = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -36,6 +74,7 @@ export function CreditsPage({
       });
       setInvoice(created);
       if (created.invoiceUrl) window.open(created.invoiceUrl, '_blank', 'noopener');
+      history.reload();
       await onRefreshSession();
     } catch (cause) {
       setError(errorMessage(cause, 'Top-up failed'));
@@ -135,6 +174,63 @@ export function CreditsPage({
             </>
           )}
         </div>
+      </section>
+
+      <section className="card">
+        <div className="card-head">
+          <div className="card-title">
+            <h3>Invoice history</h3>
+            <p className="muted small">
+              The last 50 top-ups, newest first. Credit lands once the provider confirms the payment.
+            </p>
+          </div>
+          <div className="inline wrap">
+            <button type="button" className="ghost" onClick={history.reload} disabled={history.loading}>
+              {history.loading ? 'Refreshing...' : 'Refresh'}
+            </button>
+          </div>
+        </div>
+
+        {history.error && <ErrorBox message={history.error} onRetry={history.reload} />}
+
+        {history.loading && invoices.length === 0 ? (
+          <Loading label="Loading invoices..." />
+        ) : invoices.length === 0 ? (
+          <EmptyState
+            title="No invoices yet"
+            hint="Create a top-up invoice above and it appears here with its live status."
+          />
+        ) : (
+          <TableWrap>
+            <table>
+              <caption className="sr-only">Top-up invoices, newest first</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Created</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Provider</th>
+                  <th scope="col" className="num">
+                    Amount
+                  </th>
+                  <th scope="col">Reference</th>
+                </tr>
+              </thead>
+              <tbody>
+                {invoices.map((row) => (
+                  <tr key={row.id}>
+                    <td className="muted nowrap">{timestamp(row.createdAt)}</td>
+                    <td>
+                      <Badge tone={statusTone(row.status)}>{row.status}</Badge>
+                    </td>
+                    <td className="mono muted">{row.provider}</td>
+                    <td className="num mono">{row.amountUsd}</td>
+                    <td className="mono muted ellipsis">{row.externalId ?? '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableWrap>
+        )}
       </section>
 
       <section className="card">

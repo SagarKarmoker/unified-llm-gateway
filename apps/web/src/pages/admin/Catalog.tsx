@@ -26,6 +26,7 @@ export function AdminCatalogPage() {
   });
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
 
   const models = modelsState.data?.data ?? [];
 
@@ -73,6 +74,31 @@ export function AdminCatalogPage() {
       await reloadRouting();
     } catch (cause) {
       setError(errorMessage(cause, 'Route not added'));
+    }
+  };
+
+  const removeRoute = async (alias: string, providerId: string) => {
+    const key = `${alias}:${providerId}`;
+    const confirmed = window.confirm(
+      `Remove the route ${alias} → ${providerId}?\n\nTraffic fails over to the remaining routes, or returns 403 model_not_allowed if none are left.`,
+    );
+    if (!confirmed) return;
+
+    setRemoving(key);
+    setError(null);
+    setNotice(null);
+    try {
+      await api(
+        `/admin/models/${encodeURIComponent(alias)}/routes/${encodeURIComponent(providerId)}`,
+        { method: 'DELETE' },
+      );
+      modelsState.reload();
+      await reloadRouting();
+      setNotice(`Route ${alias} → ${providerId} removed.`);
+    } catch (cause) {
+      setError(errorMessage(cause, 'Route not removed'));
+    } finally {
+      setRemoving(null);
     }
   };
 
@@ -188,6 +214,15 @@ export function AdminCatalogPage() {
                               <span className="mono">{route.providerId}</span>
                               <span className="muted">→</span>
                               <span className="mono muted">{route.providerModel}</span>
+                              <button
+                                type="button"
+                                className="ghost small"
+                                onClick={() => void removeRoute(model.id, route.providerId)}
+                                disabled={removing === `${model.id}:${route.providerId}`}
+                                aria-label={`Remove route ${model.id} to ${route.providerId}`}
+                              >
+                                {removing === `${model.id}:${route.providerId}` ? 'Removing...' : 'Remove'}
+                              </button>
                             </li>
                           ))}
                         </ul>
