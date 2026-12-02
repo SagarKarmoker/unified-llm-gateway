@@ -33,6 +33,7 @@ export interface CompleteInput {
 /** Pricing/limits are admin-editable, so they are resolved per request. */
 export interface PricingPort {
   marginBps(modelId: string): Promise<number>;
+  hasRule?(modelId: string): Promise<boolean>;
   costMicro(modelId: string, usage: TokenUsage, fallback: (usage: TokenUsage) => bigint): Promise<bigint>;
 }
 
@@ -75,6 +76,7 @@ export class GatewayService {
   async complete(input: CompleteInput): Promise<CompletionResult> {
     await this.assertNotReplayed(input.requestId);
     const candidates = this.candidatesFor(input.request.model);
+    await this.assertPricing(candidates, input.request.model);
     const hold = await this.acquireHold(input, candidates[0]!);
 
     const failures: string[] = [];
@@ -103,6 +105,7 @@ export class GatewayService {
   ): Promise<CompletionResult> {
     await this.assertNotReplayed(input.requestId);
     const candidates = this.candidatesFor(input.request.model);
+    await this.assertPricing(candidates, input.request.model);
     const hold = await this.acquireHold(input, candidates[0]!);
 
     const signal = input.signal
@@ -171,6 +174,19 @@ export class GatewayService {
       });
     }
     return [...all];
+  }
+
+  /**
+   * A provider whose prices we cannot derive (any HTTP adapter) must be priced by a rule.
+   * Without this check a misconfigured model would serve traffic for free.
+   */
+  private async assertPricing(candidates: readonly LlmProvider[], modelId: string): Promise<void> {
+    if (!this.pricing?.hasRule) return;
+    if (!candidates.some((provider) => provider.requiresPricing)) return;
+    if (await this.pricing.hasRule(modelId)) return;
+    throw new GatewayError('pricing_not_configured', 'Pricing is not configured for this model', {
+      model: modelId,
+    });
   }
 
   private synthesize(

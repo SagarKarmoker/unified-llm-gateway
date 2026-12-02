@@ -38,6 +38,10 @@ export class PricingService {
     };
   }
 
+  async hasRule(modelId: string): Promise<boolean> {
+    return (await this.forModel(modelId)) !== null;
+  }
+
   async marginBps(modelId: string): Promise<number> {
     const rule = await this.forModel(modelId);
     if (rule) return rule.marginBps;

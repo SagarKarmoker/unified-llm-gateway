@@ -42,7 +42,8 @@ if (!url) {
   }
 
   class RecoveringProvider implements LlmProvider {
-    readonly id = 'recovering';
+    readonly id: string = 'recovering';
+    readonly requiresPricing: boolean = false;
     supports(modelId: string): boolean {
       return modelId === 'failover/model';
     }
@@ -71,12 +72,21 @@ if (!url) {
     }
   }
 
+  class PricedProvider extends RecoveringProvider {
+    override readonly id = 'priced';
+    override readonly requiresPricing = true;
+    override supports(modelId: string): boolean {
+      return modelId === 'priced/model';
+    }
+  }
+
   const breaker = new CircuitBreaker({ failureThreshold: 5, cooldownMs: 60_000 });
   const registry = new ProviderRegistry()
     .register(new MockProvider())
     .register(new FailingProvider())
     .register(new AliasFailingProvider())
-    .register(new RecoveringProvider());
+    .register(new RecoveringProvider())
+    .register(new PricedProvider());
   const service = new GatewayService(ledger, registry, { pool }, 1000, 5_000, breaker);
 
   async function createFundedUser(usdMicro: bigint): Promise<string> {
@@ -285,6 +295,47 @@ if (!url) {
       }
       expect(breaker.canAttempt('failing')).toBe(false);
       expect(await ledger.balance(userId)).toEqual({ availableMicro: 1_000_000n, reservedMicro: 0n });
+    });
+
+    it('refuses to serve an adapter-priced model without a pricing rule', async () => {
+      const userId = await createFundedUser(1_000_000n);
+      const requestId = `req_${randomUUID()}`;
+      const withoutRule = new GatewayService(ledger, registry, { pool }, 1000, 5_000, breaker, {
+        marginBps: async () => 1000,
+        costMicro: async (_model, _usage, fallback) => fallback(_usage),
+        hasRule: async () => false,
+      });
+
+      await expect(
+        withoutRule.complete({
+          userId,
+          apiKeyId: 'key_test',
+          requestId,
+          request: { ...request, model: 'priced/model' },
+        }),
+      ).rejects.toMatchObject({ code: 'pricing_not_configured', httpStatus: 503 });
+
+      // Nothing was reserved, so the balance is untouched.
+      expect(await ledger.balance(userId)).toEqual({ availableMicro: 1_000_000n, reservedMicro: 0n });
+    });
+
+    it('bills a priced model from the rule', async () => {
+      const userId = await createFundedUser(1_000_000n);
+      const requestId = `req_${randomUUID()}`;
+      const withRule = new GatewayService(ledger, registry, { pool }, 1000, 5_000, breaker, {
+        marginBps: async () => 1000,
+        costMicro: async () => 500n,
+        hasRule: async () => true,
+      });
+
+      const result = await withRule.complete({
+        userId,
+        apiKeyId: 'key_test',
+        requestId,
+        request: { ...request, model: 'priced/model' },
+      });
+      expect(result.chargedMicro).toBe(550n); // 500 cost + 10% margin
+      expect(await ledger.checkInvariant(userId)).toBe(true);
     });
 
     it('caps the charge at the reserved amount instead of overdrawing', async () => {

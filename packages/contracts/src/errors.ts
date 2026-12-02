@@ -10,6 +10,7 @@ export const GATEWAY_ERROR_CODES = [
   'provider_unavailable',
   'upstream_timeout',
   'payment_signature_invalid',
+  'pricing_not_configured',
   'internal_error',
 ] as const;
 
@@ -32,6 +33,7 @@ export const GATEWAY_ERROR_SPECS: Record<GatewayErrorCode, GatewayErrorSpec> = {
   provider_unavailable: { httpStatus: 502, type: 'upstream_error', retryable: true },
   upstream_timeout: { httpStatus: 503, type: 'upstream_error', retryable: true },
   payment_signature_invalid: { httpStatus: 401, type: 'authentication_error', retryable: false },
+  pricing_not_configured: { httpStatus: 503, type: 'configuration_error', retryable: false },
   internal_error: { httpStatus: 500, type: 'server_error', retryable: true },
 };
 
