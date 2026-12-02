@@ -77,10 +77,13 @@ export class ChatController {
     response.setHeader('connection', 'keep-alive');
     response.setHeader('x-accel-buffering', 'no');
     response.setHeader('x-request-id', requestId);
-    response.flushHeaders?.();
+    // Do NOT flush here: the head is sent with the first write. That keeps the status
+    // changeable, so a failure before the first token can still be a JSON 502/503.
+    let wroteAny = false;
 
     const created = Math.floor(Date.now() / 1000);
     const write = (payload: unknown) => {
+      wroteAny = true;
       if (!response.writableEnded) response.write(`data: ${JSON.stringify(payload)}\n\n`);
     };
 
@@ -104,10 +107,12 @@ export class ChatController {
       response.end();
     } catch (error) {
       const mapped = toErrorResponse(error);
-      if (response.headersSent) {
+      if (wroteAny || response.headersSent) {
         write(mapped.body);
         response.end();
       } else {
+        // Nothing reached the client yet: undo the SSE content type and answer with JSON.
+        response.setHeader('content-type', 'application/json; charset=utf-8');
         response.status(mapped.status).json(mapped.body);
       }
     }
