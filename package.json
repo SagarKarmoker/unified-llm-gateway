@@ -28,7 +28,8 @@
     "catalog:seed": "tsx scripts/seed-catalog.ts",
     "dev:web": "pnpm --filter @gateway/web dev",
     "build": "pnpm --filter @gateway/web build",
-    "load:smoke": "node scripts/load.mjs"
+    "load:smoke": "node scripts/load.mjs",
+    "sdk:generate": "pnpm --filter @gateway/sdk generate"
   },
   "devDependencies": {
     "@gateway/contracts": "workspace:*",

@@ -49,3 +49,71 @@ jobs:
       - run: pnpm test:coverage
       - run: pnpm openapi
       - run: git diff --exit-code docs/requirements/contracts/openapi.json
+      - run: pnpm sdk:generate
+      - run: git diff --exit-code packages/sdk/src/schema.d.ts
+
+  integration:
+    needs: verify
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: gateway
+          POSTGRES_PASSWORD: gateway
+          POSTGRES_DB: gateway
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U gateway -d gateway"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgres://gateway:gateway@localhost:5432/gateway
+      REDIS_URL: redis://localhost:6379
+      BETTER_AUTH_SECRET: ci-only-secret-at-least-32-characters-long
+      PAYMENTS_PROVIDER: mock
+      ALLOW_LIVE_PAYMENTS: 'false'
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm db:migrate
+      - run: pnpm catalog:seed
+      - name: start api
+        run: |
+          node -r @swc-node/register apps/api/src/main.ts > /tmp/api.log 2>&1 &
+          echo "api pid $!"
+      - name: wait for api
+        run: |
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://localhost:3000/healthz > /dev/null; then
+              echo "api ready after ${attempt}s"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "api did not become ready within 60s" >&2
+          cat /tmp/api.log >&2
+          exit 1
+      - run: ./scripts/smoke.sh
+      - run: ./scripts/smoke-payments.sh
+      - name: load smoke
+        run: pnpm load:smoke
+        env:
+          LOAD_CONNECTIONS: '10'
+          LOAD_SECONDS: '5'
+      - name: api log (on failure)
+        if: failure()
+        run: cat /tmp/api.log
