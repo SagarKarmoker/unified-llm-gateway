@@ -82,6 +82,9 @@ worktrees.
 | 2026-12-02 | **S1-E** `/console/me`, `/console/keys`, `/console/usage`, `/v1/credits/balance` | smoke shows 12.500000 after seed |
 | 2026-12-02 | **S1-F** compose verified on host ports 54320/63790, migration script, CI with Postgres+Redis services, `scripts/smoke.sh` | `ci.yml`, smoke PASS |
 | 2026-12-02 | ADR-0004..0006 (SWC metadata, Drizzle + SQL ledger, Better Auth + key split) | `docs/adr/` |
+| 2026-12-02 | Route priority: per-alias `model_routes.priority` now orders failover (registry holder sorts) | catalog test: route priority beats provider priority |
+| 2026-12-02 | `payments.expire` worker task + `IntentSweeper` (+ audit); console model creation and pricing editor | 2 sweeper tests; worker `task_done`; admin flow live |
+| 2026-12-02 | Dev DB reconciled clean (0 credited-without-ledger, 0 orphans, 0 stale intents) and live invoice preserved | `matched: true` |
 | 2026-12-02 | **S4-F** console SPA: auth, keys (create/revoke, secret once), top-up invoice, usage, admin settings/catalog/routes/reconciliation | `vite build` + proxy signup verified |
 | 2026-12-02 | Pricing safety: adapter-priced models without a rule now return `pricing_not_configured` (503) instead of serving free traffic | 2 tests |
 | 2026-12-02 | **S4-E** catalog routing: `models` + `model_routes` (composite PK), DB loader with ConfiguredProvider alias mapping, holder + `POST /admin/registry/reload`, `catalog:seed`, route admin API | 6 loader tests + live reload + smoke |
@@ -108,7 +111,7 @@ worktrees.
 | 2026-12-02 | **S2-D** `@gateway/ratelimit` Redis token bucket (Lua, fail-open), `RateLimitGuard` on chat+models with headers | 6 tests; smoke burst rejects |
 | 2026-12-02 | **S2-A** `/v1/chat/completions`: estimate → hold → provider → settle → usage + audit, replay guard, charge capped at hold | 5 gateway tests + smoke charges 12.5 USD balance |
 
-Verification totals: **158 tests / 26 files**, console build + proxy verified, live production invoice + public IPN verified, worker run verified, coverage gate green (65/55/60/65), **6 projects typecheck clean**, 9-step end-to-end smoke PASS.
+Verification totals: **160 tests / 27 files**, console build + admin flow + worker tasks verified, live production invoice + public IPN verified, worker run verified, coverage gate green (65/55/60/65), **6 projects typecheck clean**, 9-step end-to-end smoke PASS.
 
 ---
 
@@ -267,7 +270,7 @@ Cards/Stripe, postpaid credit lines, orgs/teams, BYOK, fine-tuning, batch API, o
 | TD-17 | Access log path label uses the matched route; unmatched paths collapse to the raw path | acceptable, watch cardinality |
 | TD-18 | No generated SDK types from the contract | Sprint 4 |
 | ~~TD-19~~ | ~~routing ignores the catalog~~ | resolved: routing is DB-driven (ADR-0010) |
-| TD-33 | `model_routes.priority` is stored but failover order uses provider priority (flat registry) | per-alias ordering when a second live provider lands |
+| ~~TD-33~~ | ~~route priority unused~~ | resolved: holder sorts candidates by `model_routes.priority` |
 | TD-30 | Quick tunnel hostname changes on restart; invoices created against an old URL are dead | named tunnel + DNS on the VM |
 | TD-31 | Signed IPN replay window is not explicitly bounded (blocked by unique event id) | add a timestamp/age check if the provider adds signed timestamps |
 | TD-28 | Settings cache is per-process (15 s) | acceptable on one VM; revisit with replicas |
@@ -280,7 +283,8 @@ Cards/Stripe, postpaid credit lines, orgs/teams, BYOK, fine-tuning, batch API, o
 | TD-25 | IPN endpoint has no rate limit or IP allowlist | before public launch |
 | TD-26 | Expired intents are swept by report only, not closed automatically | reconcile job hardening |
 | ~~TD-27~~ | ~~reconciliation unscheduled~~ | resolved by S4-D worker |
-| TD-32 | Pending intents are never auto-expired (reconciliation flags them after 1 h) | add a `payments.expire` worker task |
+| ~~TD-32~~ | ~~pending intents never expire~~ | resolved by `payments.expire` worker task |
+| TD-34 | `ProviderReconciliation` reports 404s for events whose payment id the provider never issued (test/synthetic rows) | keep prod events clean; alert on repeated lookup errors |
 
 ---
 
@@ -329,7 +333,7 @@ credits) are used and flagged.
 | Command | Result | Date |
 |---|---|---|
 | `pnpm typecheck` | 6/6 projects clean (config, contracts, db, auth, ledger, providers, api) | 2026-12-02 |
-| `pnpm test:coverage` | 158 passed / 158, 26 files; coverage gate green | 2026-12-02 |
+| `pnpm test:coverage` | 160 passed / 160, 27 files; coverage gate green | 2026-12-02 |
 | `pnpm build` | `apps/web` tsc + vite build clean (240 kB JS / 74 kB gzip) | 2026-12-02 |
 | web dev proxy | `localhost:5173` → signup through proxy → `/console/me` 200 with balance | 2026-12-02 |
 | `pnpm dev:worker` | boots, schedules 3 jobs, `task_done` for reap + reconciliation, SIGTERM shuts down cleanly | 2026-12-02 |

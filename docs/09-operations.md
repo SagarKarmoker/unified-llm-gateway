@@ -45,6 +45,7 @@ maintenance work. Jobs never overlap themselves — a tick during a long run is 
 | `holds.reap` | 5 min | `WORKER_REAP_INTERVAL_MS`, `WORKER_HOLD_TTL_MS` | settles abandoned holds at 0 + audit |
 | `reconcile.internal` | 60 min | `WORKER_RECONCILE_INTERVAL_MS` | credited-event↔ledger join, orphans, stale intents/holds |
 | `reconcile.provider` | 60 min | `WORKER_RECONCILE_INTERVAL_MS` | read-only status/amount diff against the payment provider |
+| `payments.expire` | 60 min | `WORKER_RECONCILE_INTERVAL_MS`, `WORKER_INTENT_TTL_MS` | closes unpaid intents (a late IPN is still credited) |
 
 Start it with `pnpm dev:worker` locally, or the `worker` service in
 `infra/docker/compose/docker-compose.prod.yml`. Logs are JSON (`worker_started`, `task_done`,

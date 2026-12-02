@@ -33,6 +33,15 @@ interface Model {
   routes: { providerId: string; providerModel: string; priority: number; enabled: boolean }[];
 }
 
+interface PricingRule {
+  id: string;
+  modelId: string;
+  marginBps: number;
+  costPromptMicroPer1k: string;
+  costCompletionMicroPer1k: string;
+  effectiveFrom: string;
+}
+
 export function AdminPage({ onRefreshSession }: { onRefreshSession: () => Promise<void> }) {
   const [overview, setOverview] = useState<Overview | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -51,6 +60,14 @@ export function AdminPage({ onRefreshSession }: { onRefreshSession: () => Promis
     priority: '100',
   });
   const [routeForm, setRouteForm] = useState({ alias: '', providerId: '', providerModel: '' });
+  const [modelForm, setModelForm] = useState({ id: '', contextWindow: '' });
+  const [pricingModel, setPricingModel] = useState('');
+  const [pricingRules, setPricingRules] = useState<PricingRule[]>([]);
+  const [pricingForm, setPricingForm] = useState({
+    marginBps: '1000',
+    costPromptMicroPer1k: '0',
+    costCompletionMicroPer1k: '0',
+  });
 
   const load = useCallback(async () => {
     try {
@@ -143,6 +160,59 @@ export function AdminPage({ onRefreshSession }: { onRefreshSession: () => Promis
       await reloadRegistry();
     } catch (cause) {
       setError((cause as { message?: string }).message ?? 'Route not added');
+    }
+  };
+
+  const createModel = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setError(null);
+    try {
+      await api('/admin/models', {
+        method: 'POST',
+        body: JSON.stringify({
+          id: modelForm.id,
+          ...(modelForm.contextWindow ? { contextWindow: Number(modelForm.contextWindow) } : {}),
+        }),
+      });
+      setModelForm({ id: '', contextWindow: '' });
+      await load();
+    } catch (cause) {
+      setError((cause as { message?: string }).message ?? 'Model not created');
+    }
+  };
+
+  const loadPricing = useCallback(async (modelId: string) => {
+    setPricingModel(modelId);
+    if (!modelId) {
+      setPricingRules([]);
+      return;
+    }
+    try {
+      const response = await api<{ data: PricingRule[] }>(
+        `/admin/models/${encodeURIComponent(modelId)}/pricing`,
+      );
+      setPricingRules(response.data);
+    } catch (cause) {
+      setError((cause as { message?: string }).message ?? 'Pricing not loaded');
+    }
+  }, []);
+
+  const addPricing = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setError(null);
+    try {
+      await api('/admin/pricing', {
+        method: 'POST',
+        body: JSON.stringify({
+          modelId: pricingModel,
+          marginBps: Number(pricingForm.marginBps),
+          costPromptMicroPer1k: pricingForm.costPromptMicroPer1k,
+          costCompletionMicroPer1k: pricingForm.costCompletionMicroPer1k,
+        }),
+      });
+      await loadPricing(pricingModel);
+    } catch (cause) {
+      setError((cause as { message?: string }).message ?? 'Pricing rule not added');
     }
   };
 
@@ -289,6 +359,7 @@ export function AdminPage({ onRefreshSession }: { onRefreshSession: () => Promis
             onChange={(event) => setProviderForm({ ...providerForm, adapter: event.target.value })}
           >
             <option value="openai">openai</option>
+            <option value="openai-compatible">openai-compatible</option>
             <option value="mock">mock</option>
           </select>
           <input
@@ -340,6 +411,24 @@ export function AdminPage({ onRefreshSession }: { onRefreshSession: () => Promis
             ))}
           </tbody>
         </table>
+        <form className="inline wrap" onSubmit={createModel}>
+          <input
+            placeholder="new alias (e.g. openai/gpt-4o-mini)"
+            value={modelForm.id}
+            onChange={(event) => setModelForm({ ...modelForm, id: event.target.value })}
+            required
+          />
+          <input
+            placeholder="context window (optional)"
+            type="number"
+            min={1}
+            value={modelForm.contextWindow}
+            onChange={(event) => setModelForm({ ...modelForm, contextWindow: event.target.value })}
+          />
+          <button className="primary" type="submit">
+            Add model
+          </button>
+        </form>
         <form className="inline wrap" onSubmit={addRoute}>
           <input
             placeholder="alias (e.g. openai/gpt-4o-mini)"
@@ -363,6 +452,87 @@ export function AdminPage({ onRefreshSession }: { onRefreshSession: () => Promis
             Add route
           </button>
         </form>
+      </section>
+
+      <section className="card">
+        <div className="card-head">
+          <h3>Pricing</h3>
+          <span className="muted small">Append-only; the newest rule wins for billing.</span>
+        </div>
+        <div className="inline wrap">
+          <select value={pricingModel} onChange={(event) => void loadPricing(event.target.value)}>
+            <option value="">Select a model…</option>
+            {models.map((model) => (
+              <option key={model.id} value={model.id}>
+                {model.id}
+              </option>
+            ))}
+          </select>
+        </div>
+        {pricingModel && (
+          <>
+            <table>
+              <thead>
+                <tr>
+                  <th>Effective from</th>
+                  <th>Margin (bps)</th>
+                  <th>Prompt / 1k</th>
+                  <th>Completion / 1k</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pricingRules.length === 0 && (
+                  <tr>
+                    <td colSpan={4} className="muted">
+                      No rules yet — an adapter-priced model returns 503 until one exists.
+                    </td>
+                  </tr>
+                )}
+                {pricingRules.map((rule) => (
+                  <tr key={rule.id}>
+                    <td className="muted">{new Date(rule.effectiveFrom).toLocaleString()}</td>
+                    <td>{rule.marginBps}</td>
+                    <td>{rule.costPromptMicroPer1k}</td>
+                    <td>{rule.costCompletionMicroPer1k}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <form className="inline wrap" onSubmit={addPricing}>
+              <label>
+                Margin (bps)
+                <input
+                  type="number"
+                  min={0}
+                  max={10000}
+                  value={pricingForm.marginBps}
+                  onChange={(event) => setPricingForm({ ...pricingForm, marginBps: event.target.value })}
+                />
+              </label>
+              <label>
+                Prompt micro / 1k
+                <input
+                  value={pricingForm.costPromptMicroPer1k}
+                  onChange={(event) =>
+                    setPricingForm({ ...pricingForm, costPromptMicroPer1k: event.target.value })
+                  }
+                />
+              </label>
+              <label>
+                Completion micro / 1k
+                <input
+                  value={pricingForm.costCompletionMicroPer1k}
+                  onChange={(event) =>
+                    setPricingForm({ ...pricingForm, costCompletionMicroPer1k: event.target.value })
+                  }
+                />
+              </label>
+              <button className="primary" type="submit">
+                Append rule
+              </button>
+            </form>
+          </>
+        )}
       </section>
 
       <section className="card">

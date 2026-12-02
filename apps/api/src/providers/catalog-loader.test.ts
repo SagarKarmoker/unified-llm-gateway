@@ -33,12 +33,19 @@ if (!url) {
     return id;
   }
 
-  async function createModel(providerId: string, alias: string, upstream: string, enabled = true) {
+  async function createModel(
+    providerId: string,
+    alias: string,
+    upstream: string,
+    enabled = true,
+    priority = 100,
+  ) {
     await pool.query(`INSERT INTO models (id) VALUES ($1) ON CONFLICT (id) DO NOTHING`, [alias]);
     await pool.query(
       `INSERT INTO model_routes (alias, provider_id, provider_model, priority, enabled)
-       VALUES ($1, $2, $3, 100, $4)`,
-      [alias, providerId, upstream, enabled],
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (alias, provider_id) DO UPDATE SET priority = EXCLUDED.priority`,
+      [alias, providerId, upstream, priority, enabled],
     );
   }
 
@@ -81,16 +88,19 @@ if (!url) {
       expect(aliases).not.toContain(disabledModelAlias);
     });
 
-    it('orders providers by priority for failover', async () => {
+    it('orders failover by route priority, not provider priority', async () => {
+      // Provider priority says `first` should win; the route table says otherwise.
       const first = await createProvider({ adapter: 'mock', priority: 1 });
       const second = await createProvider({ adapter: 'mock', priority: 2 });
       const alias = `cat/priority-${randomUUID().slice(0, 6)}`;
-      await createModel(first, alias, 'echo');
-      await createModel(second, alias, 'echo');
+      await createModel(first, alias, 'echo', true, 500);
+      await createModel(second, alias, 'echo', true, 1);
 
-      const loader = new ProviderCatalogLoader({ pool }, () => ({}));
-      const registry = await loader.load();
-      expect(registry.resolveAll(alias).map((provider) => provider.id)).toEqual([first, second]);
+      const holder = new ProviderRegistryHolder(
+        new ProviderCatalogLoader({ pool }, () => ({})),
+      );
+      await holder.reload();
+      expect(holder.resolveAll(alias).map((provider) => provider.id)).toEqual([second, first]);
     });
 
     it('skips an openai provider when its credential env var is missing', async () => {

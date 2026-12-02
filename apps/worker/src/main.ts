@@ -3,7 +3,7 @@ import { loadEnv } from '@gateway/config';
 import { createDatabase } from '@gateway/db';
 import { PostgresLedger, type SqlPool } from '@gateway/ledger';
 import { createLogger } from '@gateway/observability';
-import { HoldReaper, ProviderReconciliationService, ReconciliationService } from '@gateway/ops';
+import { HoldReaper, IntentSweeper, ProviderReconciliationService, ReconciliationService } from '@gateway/ops';
 import { createPaymentProvider } from '@gateway/payments';
 import { Scheduler } from './scheduler';
 
@@ -23,6 +23,7 @@ async function main(): Promise<void> {
     mockSecret: env.MOCK_IPN_SECRET,
   });
   const providerReconciliation = new ProviderReconciliationService({ pool }, payments);
+  const sweeper = new IntentSweeper({ pool });
 
   const scheduler = new Scheduler(log);
 
@@ -34,6 +35,9 @@ async function main(): Promise<void> {
   );
   scheduler.start('reconcile.provider', env.WORKER_RECONCILE_INTERVAL_MS, () =>
     providerReconciliation.run(),
+  );
+  scheduler.start('payments.expire', env.WORKER_RECONCILE_INTERVAL_MS, () =>
+    sweeper.expire(env.WORKER_INTENT_TTL_MS),
   );
 
   // Kick once at boot so a fresh process reports immediately.

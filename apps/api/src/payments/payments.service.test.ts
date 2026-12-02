@@ -53,8 +53,13 @@ if (!url) {
   }
 
   afterAll(async () => {
-    // Deleting the users cascades their intents; keep the dev DB free of test top-ups.
+    // Events have no FK to users, so remove them before the cascade drops intents and credits.
     if (createdUsers.length) {
+      await pool.query(
+        `DELETE FROM payment_events
+          WHERE payment_intent_id IN (SELECT id FROM payment_intents WHERE user_id = ANY($1::text[]))`,
+        [createdUsers],
+      );
       await pool.query(`DELETE FROM "user" WHERE id = ANY($1::text[])`, [createdUsers]);
     }
     await pool.end();

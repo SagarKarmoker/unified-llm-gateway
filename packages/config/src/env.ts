@@ -26,6 +26,7 @@ export const EnvSchema = z.object({
   WORKER_REAP_INTERVAL_MS: z.coerce.number().int().min(1_000).max(86_400_000).default(300_000),
   WORKER_RECONCILE_INTERVAL_MS: z.coerce.number().int().min(1_000).max(86_400_000).default(3_600_000),
   WORKER_HOLD_TTL_MS: z.coerce.number().int().min(1_000).max(86_400_000).default(900_000),
+  WORKER_INTENT_TTL_MS: z.coerce.number().int().min(60_000).max(604_800_000).default(3_600_000),
 
   PROVIDER_FAILURE_THRESHOLD: z.coerce.number().int().min(1).max(100).default(3),
   PROVIDER_COOLDOWN_MS: z.coerce.number().int().min(100).max(3_600_000).default(30_000),

@@ -50,13 +50,15 @@ export class ProviderCatalogLoader {
     ]);
 
     const aliasesByProvider = new Map<string, Map<string, string>>();
-    const routePriority = new Map<string, number>();
+    const prioritiesByProvider = new Map<string, Map<string, number>>();
     for (const row of routes.rows as RouteRow[]) {
       const aliases = aliasesByProvider.get(row.provider_id) ?? new Map<string, string>();
       aliases.set(row.alias, row.provider_model);
       aliasesByProvider.set(row.provider_id, aliases);
-      const key = `${row.alias}:${row.provider_id}`;
-      routePriority.set(key, row.priority);
+
+      const priorities = prioritiesByProvider.get(row.provider_id) ?? new Map<string, number>();
+      priorities.set(row.alias, row.priority);
+      prioritiesByProvider.set(row.provider_id, priorities);
     }
 
     const registry = new ProviderRegistry();
@@ -66,7 +68,9 @@ export class ProviderCatalogLoader {
 
       const inner = this.instanceFor(row);
       if (!inner) continue;
-      registry.register(new ConfiguredProvider(inner, aliases, row.id));
+      registry.register(
+        new ConfiguredProvider(inner, aliases, row.id, prioritiesByProvider.get(row.id)),
+      );
     }
 
     if (registry.list().length === 0) {
@@ -126,7 +130,12 @@ export class ProviderRegistryHolder {
   }
 
   resolveAll(modelId: string): readonly LlmProvider[] {
-    return this.registry.resolveAll(modelId);
+    // Per-alias route priority decides failover order; provider priority is only the base order.
+    return [...this.registry.resolveAll(modelId)].sort((a, b) => {
+      const priorityA = (a as { priorityFor?: (alias: string) => number }).priorityFor?.(modelId) ?? 100;
+      const priorityB = (b as { priorityFor?: (alias: string) => number }).priorityFor?.(modelId) ?? 100;
+      return priorityA === priorityB ? a.id.localeCompare(b.id) : priorityA - priorityB;
+    });
   }
 
   resolve(modelId: string): LlmProvider {

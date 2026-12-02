@@ -11,7 +11,13 @@ export class ConfiguredProvider implements LlmProvider {
     private readonly inner: LlmProvider,
     private readonly aliases: ReadonlyMap<string, string>,
     readonly id: string = inner.id,
+    private readonly routePriority: ReadonlyMap<string, number> = new Map(),
   ) {}
+
+  /** Lower value is tried first; falls back to a large number when unset. */
+  priorityFor(alias: string): number {
+    return this.routePriority.get(alias) ?? 100;
+  }
 
   get requiresPricing(): boolean {
     return this.inner.requiresPricing ?? false;
