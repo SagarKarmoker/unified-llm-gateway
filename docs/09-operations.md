@@ -43,7 +43,9 @@ Dashboards live in the observability tool and are linked from this document when
 |---|---|
 | `provider-outage.md` | Circuit opens, provider 5xx spike |
 | `ledger-mismatch.md` | Reconciler reports a difference |
-| `ipn-failure.md` | Webhook failures, lag > 5 min |
+| `payments-ipn-failure.md` | Webhook failures, lag > 5 min, uncredited payments |
+| `ledger-mismatch.md` | Reconciler reports a difference |
+| `hold-leak.md` | Stale `open` holds, reserved balance not returning |
 | `stream-stall.md` | First-token p95 spike, connection growth |
 | `db-failover.md` | Primary down, connection errors |
 | `key-compromise.md` | Leaked key reported |

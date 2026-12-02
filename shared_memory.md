@@ -82,6 +82,8 @@ worktrees.
 | 2026-12-02 | **S1-E** `/console/me`, `/console/keys`, `/console/usage`, `/v1/credits/balance` | smoke shows 12.500000 after seed |
 | 2026-12-02 | **S1-F** compose verified on host ports 54320/63790, migration script, CI with Postgres+Redis services, `scripts/smoke.sh` | `ci.yml`, smoke PASS |
 | 2026-12-02 | ADR-0004..0006 (SWC metadata, Drizzle + SQL ledger, Better Auth + key split) | `docs/adr/` |
+| 2026-12-02 | Coverage gate live (TD-1 closed): `pnpm test:coverage` in CI, thresholds 65/55/60/65 | 122 tests, 67.3% stmts |
+| 2026-12-02 | Runbooks for the new failure modes: IPN failure, ledger mismatch, hold leak | `docs/operations/runbooks/` |
 | 2026-12-02 | **S3-2a** reconciliation: credited-event↔ledger-credit join, orphan top-ups, stale intents/holds, review count, audit per run | 4 DB tests + `GET /admin/reconciliation` |
 | 2026-12-02 | **S3-1a** `@gateway/payments`: port, NowPayments + Mock providers, stable-JSON HMAC-SHA512 signature, normalization | 5 tests (signature tamper, normalize, invoice shape) |
 | 2026-12-02 | **S3-1b** top-up pipeline: intent → invoice → raw IPN endpoint → verify → credit once → event + audit; mismatch → review; replayed IPN no-op | 5 DB tests + `scripts/smoke-payments.sh` PASS |
@@ -95,7 +97,7 @@ worktrees.
 | 2026-12-02 | **S2-D** `@gateway/ratelimit` Redis token bucket (Lua, fail-open), `RateLimitGuard` on chat+models with headers | 6 tests; smoke burst rejects |
 | 2026-12-02 | **S2-A** `/v1/chat/completions`: estimate → hold → provider → settle → usage + audit, replay guard, charge capped at hold | 5 gateway tests + smoke charges 12.5 USD balance |
 
-Verification totals: **120 tests / 20 files**, **6 projects typecheck clean**, 9-step end-to-end smoke PASS.
+Verification totals: **122 tests / 20 files**, coverage 67.3% statements / 81.5% branches (gate: 65/55), **6 projects typecheck clean**, 9-step end-to-end smoke PASS.
 
 ---
 
@@ -234,7 +236,8 @@ Cards/Stripe, postpaid credit lines, orgs/teams, BYOK, fine-tuning, batch API, o
 ### Tech debt (tracked, with triggers)
 | # | Item | Trigger |
 |---|---|---|
-| TD-1 | No coverage measurement (`@vitest/coverage-v8`) | before M2 exit |
+
+| TD-1b | Overall coverage 67.3% vs the 80% target in `docs/07-testing.md`; ledger/providers already ≥90% | raise with controller + worker tests |
 | TD-2 | No production build artifact (ADR-0003) | when hosting decided (D9) |
 | TD-3 | No compose `api` service | acceptable until build exists |
 | TD-4 | `seed:credit` is non-idempotent by design | replaced by real top-ups in S3-1 |
@@ -305,14 +308,14 @@ credits) are used and flagged.
 | Command | Result | Date |
 |---|---|---|
 | `pnpm typecheck` | 6/6 projects clean (config, contracts, db, auth, ledger, providers, api) | 2026-12-02 |
-| `pnpm test` | 120 passed / 120, 20 files (incl. Postgres ledger/admin/reaper/payments/reconciliation suites) | 2026-12-02 |
+| `pnpm test:coverage` | 122 passed / 122, 20 files; statements 67.26%, branches 81.48%, functions 79.64%, lines 67.26% (thresholds 65/55/60/65) | 2026-12-02 |
 | `pnpm db:migrate` | 2 migrations applied; 13 tables, FKs + check constraints present | 2026-12-02 |
 | `./scripts/smoke.sh` | PASS (14 steps): signup → session → key → models → 401 → seed 12.5 → chat charged → usage → 429 burst → SSE stream billed → revoke → 401 | 2026-12-02 |
 | `GET /openapi.json` | 9 paths (chat + stream), bearer + cookie schemes; contract committed at `docs/requirements/contracts/openapi.json` | 2026-12-02 |
 | `GET /metrics` | Prometheus text: `http_requests_total`, `http_request_duration_ms`, `gateway_requests_total`, `gateway_charged_micro_total`, `gateway_tokens_total` | 2026-12-02 |
 | `pnpm compose:up` | postgres + redis healthy on 54320/63790 | 2026-12-02 |
 | `./scripts/smoke-payments.sh` | PASS (7 steps): intent → signed mock IPN → 5.000000 credited → replay no-op → forged sig 401 → mismatch review → reconciliation report | 2026-12-02 |
-| Coverage | not measured (TD-1) | — |
+
 
 ---
 

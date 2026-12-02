@@ -19,17 +19,19 @@
     "seed:credit": "tsx scripts/credit-user.ts",
     "openapi": "pnpm --filter @gateway/api openapi",
     "admin:grant": "tsx scripts/grant-admin.ts",
-    "holds:reap": "tsx scripts/reap-holds.ts"
+    "holds:reap": "tsx scripts/reap-holds.ts",
+    "test:coverage": "vitest run --coverage"
   },
   "devDependencies": {
-    "@types/node": "^22.10.2",
-    "typescript": "^5.7.2",
-    "vitest": "^2.1.8",
-    "dotenv": "^16.4.5",
     "@gateway/contracts": "workspace:*",
     "@gateway/ledger": "workspace:*",
+    "@types/node": "^22.10.2",
     "@types/pg": "^8.11.10",
+    "@vitest/coverage-v8": "^2.1.9",
+    "dotenv": "^16.4.5",
     "pg": "^8.23.1",
-    "tsx": "^4.19.2"
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
   }
 }

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MockPaymentProvider } from './mock-provider';
 import { NowPaymentsProvider } from './nowpayments';
 import { hmacSha512Hex, stableStringify, verifyHmacSha512 } from './signature';
@@ -50,6 +50,54 @@ describe('MockPaymentProvider', () => {
       status: 'finished',
       paidMicro: 12_500_000n,
     });
+  });
+});
+
+describe('NowPaymentsProvider.createInvoice', () => {
+  const originalFetch = globalThis.fetch;
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  it('maps the invoice response and sends the order id', async () => {
+    const calls: Array<{ url: string; init: RequestInit }> = [];
+    globalThis.fetch = (async (url: string, init: RequestInit) => {
+      calls.push({ url: String(url), init });
+      return new Response(
+        JSON.stringify({
+          id: 'inv_123',
+          pay_address: 'TXYZ',
+          expiration_estimate_date: '2026-12-02T00:00:00.000Z',
+        }),
+        { status: 200 },
+      );
+    }) as unknown as typeof fetch;
+
+    const provider = new NowPaymentsProvider({ apiKey: 'k', ipnSecret: secret, apiBase: 'https://np.test/v1' });
+    const invoice = await provider.createInvoice({ intentId: 'intent_1', amountMicro: 5_000_000n });
+
+    expect(invoice).toEqual({
+      id: 'inv_123',
+      amountMicro: 5_000_000n,
+      payAddress: 'TXYZ',
+      expiresAt: '2026-12-02T00:00:00.000Z',
+    });
+    expect(calls[0]!.url).toBe('https://np.test/v1/invoice');
+    expect((calls[0]!.init.headers as Record<string, string>)['x-api-key']).toBe('k');
+    expect(JSON.parse(String(calls[0]!.init.body))).toMatchObject({
+      price_amount: '5.000000',
+      price_currency: 'usd',
+      order_id: 'intent_1',
+    });
+  });
+
+  it('throws with the provider status when the API rejects', async () => {
+    globalThis.fetch = (async () => new Response('bad key', { status: 401 })) as unknown as typeof fetch;
+    const provider = new NowPaymentsProvider({ apiKey: 'k', ipnSecret: secret });
+    await expect(
+      provider.createInvoice({ intentId: 'intent_1', amountMicro: 1_000_000n }),
+    ).rejects.toThrow(/401/);
   });
 });
 
