@@ -8,3 +8,16 @@ docs
 .env
 .env.*
 !.env.example
+
+# The production image contains the api + worker runtime only (ADR-0007, TD-35):
+# the console is a separate frontend and tests never run inside the image.
+apps/web
+**/*.test.ts
+
+# Build/editor output never belongs in a runtime layer.
+**/dist
+**/build
+*.tsbuildinfo
+.vscode
+.idea
+.DS_Store
