@@ -358,6 +358,26 @@
         ]
       }
     },
+    "/admin/providers/health": {
+      "get": {
+        "operationId": "AdminController_providerHealth",
+        "summary": "Live provider health, one 500 ms probe per registered provider",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/admin/providers/{id}": {
       "patch": {
         "operationId": "AdminController_updateProvider",
@@ -624,6 +644,16 @@
         "operationId": "AdminController_reap",
         "summary": "Release holds older than the threshold (default 15 minutes)",
         "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReapHoldsDto"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": ""
@@ -1124,6 +1154,17 @@
           "costPromptMicroPer1k",
           "costCompletionMicroPer1k"
         ]
+      },
+      "ReapHoldsDto": {
+        "type": "object",
+        "properties": {
+          "olderThanMinutes": {
+            "type": "number",
+            "default": 15,
+            "maximum": 35791,
+            "description": ">= 1, at most ~24 days"
+          }
+        }
       },
       "SettingsPatchDto": {
         "type": "object",

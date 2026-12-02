@@ -227,6 +227,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/providers/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Live provider health, one 500 ms probe per registered provider */
+        get: operations["AdminController_providerHealth"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/providers/{id}": {
         parameters: {
             query?: never;
@@ -593,6 +610,13 @@ export interface components {
              */
             costCompletionMicroPer1k: string;
         };
+        ReapHoldsDto: {
+            /**
+             * @description >= 1, at most ~24 days
+             * @default 15
+             */
+            olderThanMinutes: number;
+        };
         SettingsPatchDto: {
             /** @description Default margin in basis points (0-10000) */
             marginBps?: number;
@@ -908,6 +932,23 @@ export interface operations {
             };
         };
     };
+    AdminController_providerHealth: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     AdminController_updateProvider: {
         parameters: {
             query?: never;
@@ -1082,7 +1123,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReapHoldsDto"];
+            };
+        };
         responses: {
             201: {
                 headers: {

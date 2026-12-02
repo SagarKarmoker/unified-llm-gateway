@@ -1,0 +1,15 @@
+# Named tunnel ingress for the production VM (ADR-0009).
+# Copy to config.yml on the host, fill tunnel + hostname, then:
+#   cloudflared tunnel create llm-gateway
+#   cloudflared tunnel route dns llm-gateway payments.example.com
+#   cloudflared tunnel run --config /etc/cloudflared/config.yml llm-gateway
+tunnel: REPLACE_WITH_TUNNEL_UUID
+credentials-file: /etc/cloudflared/REPLACE_WITH_TUNNEL_UUID.json
+
+ingress:
+  - hostname: payments.example.com
+    service: http://localhost:3000
+    originRequest:
+      connectTimeout: 10s
+      noTLSVerify: false
+  - service: http_status:404

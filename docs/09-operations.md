@@ -84,10 +84,11 @@ Start it with `pnpm dev:worker` locally, or the `worker` service in
 | `key-compromise.md` | Leaked key reported |
 | `rate-limit-tuning.md` | Legit users throttled / abuse spike |
 | `deploy-rollback.md` | Bad release |
+| `chaos-drill.md` | Scheduled resilience drill (Redis outage) |
 
-Written so far: `hold-leak`, `ledger-mismatch`, `payments-ipn-failure` (in
-`docs/operations/runbooks/`). The rest are Sprint 4 deliverables and are listed here so the gap is
-visible — a missing runbook is a launch blocker.
+All runbooks above exist in `docs/operations/runbooks/`; the chaos drill is manual
+(`scripts/chaos.sh`, `CHAOS_CONFIRM=1`). A missing runbook is a launch blocker — keep this table and
+the directory in sync.
 
 Every runbook has: symptom → diagnosis → mitigation → verification → follow-up. A runbook with no
 `verification` step is not a runbook.

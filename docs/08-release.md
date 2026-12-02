@@ -80,6 +80,10 @@ cloudflared tunnel route dns llm-gateway payments.<domain>
 cloudflared tunnel run --token "$CLOUDFLARE_TUNNEL_TOKEN"   # systemd unit in production
 ```
 
+Config and a hardened systemd unit are provided in `infra/cloudflared/` (`config.example.yml`,
+`cloudflared.service`). Copy them to the host, fill the tunnel UUID and hostname, then
+`systemctl enable --now cloudflared`.
+
 Set `NOWPAYMENTS_IPN_URL=https://payments.<domain>/payments/nowpayments/ipn`, then
 `curl -fsS https://payments.<domain>/readyz`. For development, `./scripts/tunnel.sh --update-env`
 starts a quick tunnel; its hostname is **ephemeral** and changes on every restart.
@@ -104,6 +108,19 @@ starts a quick tunnel; its hostname is **ephemeral** and changes on every restar
 | Pricing / rate limits | Admin dashboard (`PUT /admin/settings`), effective within the 15 s cache |
 
 ---
+
+## 3.2 VM go-live checklist
+
+- [ ] `.env` on the VM: `NODE_ENV=production`, strong `POSTGRES_PASSWORD` + `BETTER_AUTH_SECRET`,
+      `TRUST_PROXY_HEADERS=true`, `ALLOW_LIVE_PAYMENTS=true` (only after a real IPN test)
+- [ ] DNS → named Cloudflare tunnel; `cloudflared` systemd unit enabled
+- [ ] TLS terminated at Cloudflare; only port 3000 published, Postgres/Redis internal
+- [ ] `pnpm compose:prod:up`; `/readyz` ready with both reachability checks
+- [ ] `pnpm catalog:seed`; first admin granted with `pnpm admin:grant`
+- [ ] `./scripts/smoke.sh` and `./scripts/smoke-payments.sh` green on the VM
+- [ ] Backup cron (`pg_dump` + volume snapshot) and one restore rehearsal
+- [ ] `METRICS_TOKEN` set and scrape target configured; alert on `/readyz` degraded
+- [ ] Chaos drill (§`runbooks/chaos-drill.md`) executed once
 
 ## 4. Release checklist
 

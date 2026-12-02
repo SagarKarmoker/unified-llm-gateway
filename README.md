@@ -72,6 +72,9 @@ pnpm load:smoke
 
 # regenerate typed SDK from the contract
 pnpm sdk:generate
+
+# manual resilience drill (stops/restarts only redis; requires CHAOS_CONFIRM=1)
+CHAOS_CONFIRM=1 ./scripts/chaos.sh
 ```
 
 The console needs the api running; Vite proxies same-origin paths so cookies stay first-party.
