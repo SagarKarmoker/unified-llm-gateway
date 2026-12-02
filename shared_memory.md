@@ -36,7 +36,7 @@ evidence.
 | Field | Value |
 |---|---|
 | Milestone | M0/M1 complete, M2 ~60%, M3 ~70% (payments built, credentials pending), M4 started |
-| Sprint | 1–3 complete; Sprint 4: settings/pricing/deploy done; **S3-1 live run blocked on a valid sandbox key** |
+| Sprint | 1–4 core complete; **live production payments enabled** (invoice created, public IPN verified); S4-D/E/F remain |
 | Branch | `main` (trunk-based, PR per lane) |
 | Verified at | 2026-12-02, see §8 |
 | Billable traffic capable | **Yes, internally incl. top-ups** (mock payments); live NowPayments needs D11/D3 before public |
@@ -82,6 +82,7 @@ worktrees.
 | 2026-12-02 | **S1-E** `/console/me`, `/console/keys`, `/console/usage`, `/v1/credits/balance` | smoke shows 12.500000 after seed |
 | 2026-12-02 | **S1-F** compose verified on host ports 54320/63790, migration script, CI with Postgres+Redis services, `scripts/smoke.sh` | `ci.yml`, smoke PASS |
 | 2026-12-02 | ADR-0004..0006 (SWC metadata, Drizzle + SQL ledger, Better Auth + key split) | `docs/adr/` |
+| 2026-12-02 | Live production payments: production base + `ALLOW_LIVE_PAYMENTS=true`, Cloudflare quick tunnel for IPN, first unpaid invoice created | ADR-0009, `scripts/tunnel.sh` |
 | 2026-12-02 | **S3-2b** provider reconciliation: read-only status/amount diff per stored event, lookup errors, audit; admin endpoint | 5 stub tests |
 | 2026-12-02 | Payment safety: `ALLOW_LIVE_PAYMENTS` interlock, `PAYMENTS_PROVIDER` switch, failed invoice marks intent `failed` + returns 502, `/readyz` shows environment | 2 tests + live check |
 | 2026-12-02 | **S4-A/B** admin-editable settings + pricing rules in the billing path (ADR-0008), audit rows, 15 s cache | 6 tests + live limit change |
@@ -102,7 +103,7 @@ worktrees.
 | 2026-12-02 | **S2-D** `@gateway/ratelimit` Redis token bucket (Lua, fail-open), `RateLimitGuard` on chat+models with headers | 6 tests; smoke burst rejects |
 | 2026-12-02 | **S2-A** `/v1/chat/completions`: estimate → hold → provider → settle → usage + audit, replay guard, charge capped at hold | 5 gateway tests + smoke charges 12.5 USD balance |
 
-Verification totals: **137 tests / 23 files**, coverage gate green (65/55/60/65), **6 projects typecheck clean**, 9-step end-to-end smoke PASS.
+Verification totals: **137 tests / 23 files**, live production invoice + public IPN verified, coverage gate green (65/55/60/65), **6 projects typecheck clean**, 9-step end-to-end smoke PASS.
 
 ---
 
@@ -220,8 +221,8 @@ integrator.
 ### Sprint 3 (in progress)
 | ID | Item | Status | Evidence / blocker |
 |---|---|---|---|
-| S3-1 | NowPayments invoice + IPN (signature verify, replay-proof) | `blocked` | code complete + tested with mocks/stubs; the configured key is **production-only** (sandbox returns 403), so a live invoice cannot be created against the sandbox base. `pnpm pay:check` diagnoses it |
-| S3-2 | Reconciliation: internal consistency + provider status comparison | `done` | 4 internal tests + 5 provider-diff tests; `GET /admin/reconciliation` and `/admin/reconciliation/provider` |
+| S3-1 | NowPayments invoice + IPN (signature verify, replay-proof) | `done (pending a real paid IPN)` | live invoice `5994534438` created on production; public IPN via Cloudflare tunnel returns 401/400/review correctly with the real secret |
+| S3-2 | Reconciliation: internal consistency + provider status comparison | `done` | 9 tests; both endpoints live. Provider diff needs a paid payment_id (none yet) |
 | S3-3 | Admin API: providers/models/pricing, ledger inspection, adjustments | `done` | 6 DB tests |
 | S3-4 | Admin bootstrap + `AdminGuard` | `done` | smoke: 403 then 200 |
 | S3-5 | Hold reaper | `done` | 2 tests + admin endpoint |
@@ -261,6 +262,8 @@ Cards/Stripe, postpaid credit lines, orgs/teams, BYOK, fine-tuning, batch API, o
 | TD-17 | Access log path label uses the matched route; unmatched paths collapse to the raw path | acceptable, watch cardinality |
 | TD-18 | No generated SDK types from the contract | Sprint 4 |
 | TD-19 | Gateway routing still uses the in-code registry; `providers`/`models` rows do not drive routing yet | S4-E |
+| TD-30 | Quick tunnel hostname changes on restart; invoices created against an old URL are dead | named tunnel + DNS on the VM |
+| TD-31 | Signed IPN replay window is not explicitly bounded (blocked by unique event id) | add a timestamp/age check if the provider adds signed timestamps |
 | TD-28 | Settings cache is per-process (15 s) | acceptable on one VM; revisit with replicas |
 | TD-29 | `platform_settings` has no optimistic concurrency check | last write wins, audited; add version column if multi-admin |
 | TD-20 | Admin routes are not rate limited | add before public launch |
@@ -324,7 +327,9 @@ credits) are used and flagged.
 | `GET /metrics` | Prometheus text: `http_requests_total`, `http_request_duration_ms`, `gateway_requests_total`, `gateway_charged_micro_total`, `gateway_tokens_total` | 2026-12-02 |
 | `pnpm compose:up` | postgres + redis healthy on 54320/63790 | 2026-12-02 |
 | `./scripts/smoke-payments.sh` | PASS (7 steps) with `PAYMENTS_PROVIDER=mock`: intent → signed IPN → 5.000000 credited → replay no-op → forged sig 401 → mismatch review → reconciliation | 2026-12-02 |
-| `pnpm pay:check` | Configured key is rejected by the sandbox base and accepted by the production base → production-only key | 2026-12-02 |
+| `pnpm pay:check` | Key authenticates at production; sandbox rejects it (expected, by owner decision) | 2026-12-02 |
+| live invoice | `POST /payments/intents` → `201`, provider `nowpayments`, invoice `5994534438`, URL `nowpayments.io/payment/?iid=5994534438`, unpaid | 2026-12-02 |
+| public IPN (tunnel) | bad sig `401`; real secret + unknown intent `400`; real secret + amount mismatch `200 review` and no credit | 2026-12-02 |
 
 
 ---

@@ -48,7 +48,10 @@ Rules:
   it, `POST /payments/intents` returns `403 forbidden` and no intent row is written. The flag stays
   `false` on laptops and staging.
 - Real IPNs need a public HTTPS callback (`NOWPAYMENTS_IPN_URL`). Without it, invoices are still
-  created, but the provider has nowhere to deliver the event.
+  created, but the provider has nowhere to deliver the event. Production uses a named Cloudflare
+  tunnel (ADR-0009); development uses `./scripts/tunnel.sh --update-env` (ephemeral URL).
+- Production base is `https://api.nowpayments.io/v1`. The safety interlock is for accidental use:
+  `ALLOW_LIVE_PAYMENTS=true` on the VM, `false` everywhere else.
 - `GET /readyz` reports `paymentsEnvironment` (`mock` | `sandbox` | `live`) and
   `livePaymentsAllowed`, so a misconfigured deployment is visible before the first top-up.
 

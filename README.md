@@ -58,6 +58,8 @@ pnpm pay:check
 
 # PAYMENTS_PROVIDER=auto|mock|nowpayments (auto = nowpayments when credentials exist)
 # ALLOW_LIVE_PAYMENTS=true is required before a live invoice can be created
+# public IPN callback for development (ephemeral URL, rewrites .env)
+./scripts/tunnel.sh --update-env
 
 # full end-to-end check
 ./scripts/smoke.sh

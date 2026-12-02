@@ -58,6 +58,21 @@ before the process starts (`SKIP_MIGRATIONS=true` to bypass).
 Backups: `docker compose exec postgres pg_dump -U gateway gateway | gzip > backup.sql.gz` on a
 schedule plus a weekly volume snapshot; both copied off-host.
 
+### Public IPN ingress (ADR-0009)
+
+NowPayments needs a public HTTPS callback. Use a **named** Cloudflare tunnel on the VM (outbound
+only, no inbound port):
+
+```bash
+cloudflared tunnel create llm-gateway
+cloudflared tunnel route dns llm-gateway payments.<domain>
+cloudflared tunnel run --token "$CLOUDFLARE_TUNNEL_TOKEN"   # systemd unit in production
+```
+
+Set `NOWPAYMENTS_IPN_URL=https://payments.<domain>/payments/nowpayments/ipn`, then
+`curl -fsS https://payments.<domain>/readyz`. For development, `./scripts/tunnel.sh --update-env`
+starts a quick tunnel; its hostname is **ephemeral** and changes on every restart.
+
 ## 3. Deployment strategy
 
 - Containers, 2+ replicas, rolling update.
