@@ -105,13 +105,17 @@ export class PaymentService {
     const row = intent.rows[0];
 
     if (!CREDITABLE_STATUSES.has(event.status)) {
-      await this.recordEvent(event, row.status === 'pending' ? event.status : row.status);
-      return { credited: false, duplicate: false };
+      const first = await this.recordEvent(
+        event,
+        row.status === 'pending' ? event.status : row.status,
+      );
+      return { credited: false, duplicate: !first };
     }
 
     if (event.paidMicro !== BigInt(row.amount_micro)) {
       // Never guess on money: record it and hand it to the review queue.
-      await this.recordEvent(event, 'review');
+      const first = await this.recordEvent(event, 'review');
+      if (!first) return { credited: false, duplicate: true };
       await this.audit('payment.amount_mismatch', row.user_id, {
         intentId: event.intentId,
         expectedMicro: String(row.amount_micro),
@@ -120,13 +124,20 @@ export class PaymentService {
       return { credited: false, duplicate: false, review: true };
     }
 
+    // Credit before the event row so a crash cannot lose money: the ledger is idempotent on
+    // `ipn:<eventId>`, and a provider retry will insert the missing event and audit row.
     await this.ledger.credit({
       userId: row.user_id,
       amountMicro: event.paidMicro,
       source: 'topup',
       ref: `ipn:${event.eventId}`,
     });
-    await this.recordEvent(event, 'credited');
+
+    // Conditional insert is the concurrency gate: exactly one delivery sees `true`, so the
+    // audit row and intent update happen once even when the provider retries in parallel.
+    const first = await this.recordEvent(event, 'credited');
+    if (!first) return { credited: false, duplicate: true };
+
     await this.db.pool.query(
       `UPDATE payment_intents SET status = 'finished', updated_at = now() WHERE id = $1`,
       [event.intentId],
@@ -140,16 +151,19 @@ export class PaymentService {
     return { credited: true, duplicate: false, amountMicro: event.paidMicro.toString() };
   }
 
+  /** Returns true only for the delivery that inserted the row (the replay gate). */
   private async recordEvent(
     event: { eventId: string; intentId: string; status: string; raw: unknown },
     status: string,
-  ): Promise<void> {
-    await this.db.pool.query(
+  ): Promise<boolean> {
+    const result = await this.db.pool.query(
       `INSERT INTO payment_events (id, payment_intent_id, status, raw_payload)
        VALUES ($1, $2, $3, $4)
-       ON CONFLICT (id) DO NOTHING`,
+       ON CONFLICT (id) DO NOTHING
+       RETURNING id`,
       [event.eventId, event.intentId, status, JSON.stringify(event.raw)],
     );
+    return (result.rowCount ?? 0) === 1;
   }
 
   private async audit(
