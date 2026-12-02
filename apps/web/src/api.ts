@@ -32,3 +32,12 @@ export const money = (usd: string | number): string =>
   `$${Number(usd).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 6 })}`;
 
 export const microToUsd = (micro: string): string => (Number(micro) / 1_000_000).toFixed(6);
+
+/** API errors carry a message; anything else (offline, parse failure) gets the caller's fallback. */
+export function errorMessage(cause: unknown, fallback: string): string {
+  const message = (cause as { message?: unknown } | null)?.message;
+  return typeof message === 'string' && message.length > 0 ? message : fallback;
+}
+
+export const timestamp = (value: string | null): string =>
+  value ? new Date(value).toLocaleString() : '—';

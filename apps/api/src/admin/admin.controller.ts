@@ -23,14 +23,33 @@ import {
   SettingsPatchDto,
   UpdateProviderDto,
   UpsertProviderDto,
+  ReapHoldsDto,
 } from './admin.dto';
 import { AdminService } from './admin.service';
 import { HoldReaper } from '@gateway/ops';
 import { ReconciliationService } from '@gateway/ops';
 import { ProviderReconciliationService } from '@gateway/ops';
 import { SettingsService } from './settings.service';
+import type { LlmProvider } from '@gateway/providers';
 import { ProviderRegistryHolder } from '../providers/catalog-loader';
 import { PROVIDER_REGISTRY } from '../tokens';
+
+/** One slow provider must not hang the admin page, so probes are capped. */
+export const HEALTH_TIMEOUT_MS = 500;
+
+export interface ProviderHealthRow {
+  id: string;
+  models: number;
+  healthy: boolean;
+  checkedAt: string;
+  detail?: string;
+}
+
+interface HealthSnapshot {
+  healthy: boolean;
+  checkedAt: string;
+  detail?: string;
+}
 
 @ApiTags('admin')
 @ApiBearerAuth()
@@ -56,6 +75,57 @@ export class AdminController {
   @ApiOperation({ summary: 'List providers (credentials are referenced by env var, never stored)' })
   providers() {
     return this.admin.listProviders();
+  }
+
+  @Get('providers/health')
+  @ApiOperation({ summary: 'Live provider health, one 500 ms probe per registered provider' })
+  async providerHealth(): Promise<{ data: ProviderHealthRow[] }> {
+    const counts = new Map<string, number>();
+    for (const { providerId } of this.registry.listModels()) {
+      counts.set(providerId, (counts.get(providerId) ?? 0) + 1);
+    }
+
+    const data = await Promise.all(
+      this.registry.list().map(async (provider) => ({
+        id: provider.id,
+        models: counts.get(provider.id) ?? 0,
+        ...(await this.healthWithin(provider, HEALTH_TIMEOUT_MS)),
+      })),
+    );
+
+    return { data };
+  }
+
+  /**
+   * Resolves to a degraded row instead of throwing: the endpoint reports what it could measure.
+   * `clearTimeout` keeps a fast probe from holding the process open in tests.
+   */
+  private async healthWithin(provider: LlmProvider, timeoutMs: number): Promise<HealthSnapshot> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const health = await Promise.race([
+        provider.health(),
+        new Promise<never>((_resolve, reject) => {
+          timer = setTimeout(
+            () => reject(new Error(`health check timed out after ${timeoutMs} ms`)),
+            timeoutMs,
+          );
+        }),
+      ]);
+      return {
+        healthy: health.healthy,
+        checkedAt: health.checkedAt,
+        ...(health.detail ? { detail: health.detail } : {}),
+      };
+    } catch (cause) {
+      return {
+        healthy: false,
+        checkedAt: new Date().toISOString(),
+        detail: cause instanceof Error ? cause.message : 'health check failed',
+      };
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
   }
 
   @Post('providers')
@@ -115,9 +185,9 @@ export class AdminController {
 
   @Post('holds/reap')
   @ApiOperation({ summary: 'Release holds older than the threshold (default 15 minutes)' })
-  reap(@Body() body: { olderThanMinutes?: number }) {
-    const threshold = body?.olderThanMinutes ?? 15;
-    return this.reaper.reap(threshold * 60_000);
+  reap(@Body() body: ReapHoldsDto) {
+    const minutes = Math.min(body?.olderThanMinutes ?? 15, 35_791);
+    return this.reaper.reap(minutes * 60_000);
   }
 
   @Post('registry/reload')

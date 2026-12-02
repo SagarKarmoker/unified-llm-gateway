@@ -215,3 +215,12 @@ export class SettingsPatchDto {
   @Matches(/^\d+$/)
   minTopupMicro?: string;
 }
+
+export class ReapHoldsDto {
+  @ApiPropertyOptional({ default: 15, maximum: 35791, description: '>= 1, at most ~24 days' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(35_791)
+  olderThanMinutes?: number;
+}
