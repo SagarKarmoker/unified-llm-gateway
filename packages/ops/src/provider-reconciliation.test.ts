@@ -4,7 +4,7 @@ import { Pool } from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
 import { PostgresLedger, type SqlPool } from '@gateway/ledger';
 import type { NormalizedPaymentEvent, PaymentProviderPort } from '@gateway/payments';
-import { ProviderReconciliationService } from './provider-reconciliation.service';
+import { ProviderReconciliationService } from './provider-reconciliation';
 
 loadDotenv({ path: ['.env', '../../.env'] });
 
@@ -28,8 +28,11 @@ if (!url) {
     };
   }
 
+  const created = { users: [] as string[], events: [] as string[] };
+
   async function createUser(): Promise<string> {
     const userId = `user_${randomUUID()}`;
+    created.users.push(userId);
     await pool.query(
       `INSERT INTO "user" (id, name, email, email_verified) VALUES ($1, $2, $3, false)`,
       [userId, 'Recon', `${userId}@test.local`],
@@ -43,6 +46,7 @@ if (!url) {
     amountMicro: bigint;
   }): Promise<void> {
     const intentId = `intent_${randomUUID()}`;
+    created.events.push(input.eventId);
     await pool.query(
       `INSERT INTO payment_intents (id, user_id, amount_micro, status) VALUES ($1, $2, $3, 'finished')`,
       [intentId, input.userId, input.amountMicro.toString()],
@@ -61,6 +65,12 @@ if (!url) {
   }
 
   afterAll(async () => {
+    if (created.events.length) {
+      await pool.query(`DELETE FROM payment_events WHERE id = ANY($1::text[])`, [created.events]);
+    }
+    if (created.users.length) {
+      await pool.query(`DELETE FROM "user" WHERE id = ANY($1::text[])`, [created.users]);
+    }
     await pool.end();
   });
 
@@ -107,6 +117,7 @@ if (!url) {
       const eventId = `${paymentId}:waiting`;
       const intentId = `intent_${randomUUID()}`;
       const userId = await createUser();
+      created.events.push(eventId);
       await pool.query(
         `INSERT INTO payment_intents (id, user_id, amount_micro, status) VALUES ($1, $2, 5000000, 'pending')`,
         [intentId, userId],

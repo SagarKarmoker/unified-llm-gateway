@@ -14,15 +14,15 @@ import { KeysController } from './keys/keys.controller';
 import { ModelsController } from './models.controller';
 import { MetricsController } from './observability/metrics.controller';
 import { AdminController } from './admin/admin.controller';
-import { MockPaymentProvider, NowPaymentsProvider } from '@gateway/payments';
+import { createPaymentProvider } from '@gateway/payments';
 import { PaymentService } from './payments/payments.service';
-import { ReconciliationService } from './admin/reconciliation.service';
-import { ProviderReconciliationService } from './payments/provider-reconciliation.service';
+
+
 import { PricingService } from './admin/pricing.service';
 import { SettingsService } from './admin/settings.service';
 import { PaymentsController } from './payments/payments.controller';
 import { AdminService } from './admin/admin.service';
-import { HoldReaper } from './holds/hold-reaper';
+import { HoldReaper, ProviderReconciliationService, ReconciliationService } from '@gateway/ops';
 import { ProvidersModule } from './providers.module';
 import {
   APP_ENV,
@@ -79,20 +79,13 @@ import type { LedgerPort } from '@gateway/ledger';
       provide: PAYMENT_PROVIDER,
       useFactory: () => {
         const env = readEnv();
-        if (env.PAYMENTS_PROVIDER === 'mock') {
-          return new MockPaymentProvider(env.MOCK_IPN_SECRET);
-        }
-        if (env.PAYMENTS_PROVIDER === 'nowpayments' && !(env.NOWPAYMENTS_API_KEY && env.NOWPAYMENTS_IPN_SECRET)) {
-          throw new Error('PAYMENTS_PROVIDER=nowpayments requires NOWPAYMENTS_API_KEY and NOWPAYMENTS_IPN_SECRET');
-        }
-        if (env.NOWPAYMENTS_API_KEY && env.NOWPAYMENTS_IPN_SECRET) {
-          return new NowPaymentsProvider({
-            apiKey: env.NOWPAYMENTS_API_KEY,
-            ipnSecret: env.NOWPAYMENTS_IPN_SECRET,
-            apiBase: env.NOWPAYMENTS_API_BASE,
-          });
-        }
-        return new MockPaymentProvider(env.MOCK_IPN_SECRET);
+        return createPaymentProvider({
+          provider: env.PAYMENTS_PROVIDER,
+          apiKey: env.NOWPAYMENTS_API_KEY,
+          ipnSecret: env.NOWPAYMENTS_IPN_SECRET,
+          apiBase: env.NOWPAYMENTS_API_BASE,
+          mockSecret: env.MOCK_IPN_SECRET,
+        });
       },
     },
     {

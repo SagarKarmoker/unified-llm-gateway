@@ -29,7 +29,8 @@
     "@gateway/ratelimit": "workspace:*",
     "ioredis": "^5.4.2",
     "@gateway/observability": "workspace:*",
-    "@gateway/payments": "workspace:*"
+    "@gateway/payments": "workspace:*",
+    "@gateway/ops": "workspace:*"
   },
   "devDependencies": {
     "@types/express": "^4.17.21",

@@ -36,7 +36,7 @@ evidence.
 | Field | Value |
 |---|---|
 | Milestone | M0/M1 complete, M2 ~60%, M3 ~70% (payments built, credentials pending), M4 started |
-| Sprint | 1–4 core complete; **live production payments enabled** (invoice created, public IPN verified); S4-D/E/F remain |
+| Sprint | 1–4 core complete; live production payments enabled; **worker/scheduler done**; S4-E/F remain |
 | Branch | `main` (trunk-based, PR per lane) |
 | Verified at | 2026-12-02, see §8 |
 | Billable traffic capable | **Yes, internally incl. top-ups** (mock payments); live NowPayments needs D11/D3 before public |
@@ -82,6 +82,8 @@ worktrees.
 | 2026-12-02 | **S1-E** `/console/me`, `/console/keys`, `/console/usage`, `/v1/credits/balance` | smoke shows 12.500000 after seed |
 | 2026-12-02 | **S1-F** compose verified on host ports 54320/63790, migration script, CI with Postgres+Redis services, `scripts/smoke.sh` | `ci.yml`, smoke PASS |
 | 2026-12-02 | ADR-0004..0006 (SWC metadata, Drizzle + SQL ledger, Better Auth + key split) | `docs/adr/` |
+| 2026-12-02 | **S4-D** `apps/worker` + `@gateway/ops` extraction: overlap-guarded scheduler, graceful shutdown, JSON task logs; compose worker service | 4 tests + live run |
+| 2026-12-02 | Test hygiene: ops/payments suites delete their own users/events; dev DB reconciled to 0 anomalies | psql counts 0/0/0 |
 | 2026-12-02 | Live production payments: production base + `ALLOW_LIVE_PAYMENTS=true`, Cloudflare quick tunnel for IPN, first unpaid invoice created | ADR-0009, `scripts/tunnel.sh` |
 | 2026-12-02 | **S3-2b** provider reconciliation: read-only status/amount diff per stored event, lookup errors, audit; admin endpoint | 5 stub tests |
 | 2026-12-02 | Payment safety: `ALLOW_LIVE_PAYMENTS` interlock, `PAYMENTS_PROVIDER` switch, failed invoice marks intent `failed` + returns 502, `/readyz` shows environment | 2 tests + live check |
@@ -103,7 +105,7 @@ worktrees.
 | 2026-12-02 | **S2-D** `@gateway/ratelimit` Redis token bucket (Lua, fail-open), `RateLimitGuard` on chat+models with headers | 6 tests; smoke burst rejects |
 | 2026-12-02 | **S2-A** `/v1/chat/completions`: estimate → hold → provider → settle → usage + audit, replay guard, charge capped at hold | 5 gateway tests + smoke charges 12.5 USD balance |
 
-Verification totals: **137 tests / 23 files**, live production invoice + public IPN verified, coverage gate green (65/55/60/65), **6 projects typecheck clean**, 9-step end-to-end smoke PASS.
+Verification totals: **146 tests / 24 files**, live production invoice + public IPN verified, worker run verified, coverage gate green (65/55/60/65), **6 projects typecheck clean**, 9-step end-to-end smoke PASS.
 
 ---
 
@@ -267,13 +269,14 @@ Cards/Stripe, postpaid credit lines, orgs/teams, BYOK, fine-tuning, batch API, o
 | TD-28 | Settings cache is per-process (15 s) | acceptable on one VM; revisit with replicas |
 | TD-29 | `platform_settings` has no optimistic concurrency check | last write wins, audited; add version column if multi-admin |
 | TD-20 | Admin routes are not rate limited | add before public launch |
-| TD-21 | Reaper runs via script/endpoint only (no worker cron) | add worker schedule in Sprint 4 |
+| ~~TD-21~~ | ~~reaper has no cron~~ | resolved by S4-D worker |
 | TD-22 | Pricing rules are stored but billing still uses the adapter cost estimate | S4 provider adapter work |
 | TD-23 | `NowPaymentsProvider.createInvoice` is unexercised against sandbox | D11 |
 | TD-24 | No refund/exchange-rate handling for crypto amounts | D3 + Sprint 4 |
 | TD-25 | IPN endpoint has no rate limit or IP allowlist | before public launch |
 | TD-26 | Expired intents are swept by report only, not closed automatically | reconcile job hardening |
-| TD-27 | Reconciliation is manual/endpoint-driven, not scheduled | worker cron (TD-21) |
+| ~~TD-27~~ | ~~reconciliation unscheduled~~ | resolved by S4-D worker |
+| TD-32 | Pending intents are never auto-expired (reconciliation flags them after 1 h) | add a `payments.expire` worker task |
 
 ---
 
@@ -320,7 +323,8 @@ credits) are used and flagged.
 | Command | Result | Date |
 |---|---|---|
 | `pnpm typecheck` | 6/6 projects clean (config, contracts, db, auth, ledger, providers, api) | 2026-12-02 |
-| `pnpm test:coverage` | 137 passed / 137, 23 files; coverage gate green | 2026-12-02 |
+| `pnpm test:coverage` | 146 passed / 146, 24 files; coverage gate green | 2026-12-02 |
+| `pnpm dev:worker` | boots, schedules 3 jobs, `task_done` for reap + reconciliation, SIGTERM shuts down cleanly | 2026-12-02 |
 | `pnpm db:migrate` | 2 migrations applied; 13 tables, FKs + check constraints present | 2026-12-02 |
 | `./scripts/smoke.sh` | PASS (14 steps): signup → session → key → models → 401 → seed 12.5 → chat charged → usage → 429 burst → SSE stream billed → revoke → 401 | 2026-12-02 |
 | `GET /openapi.json` | 9 paths (chat + stream), bearer + cookie schemes; contract committed at `docs/requirements/contracts/openapi.json` | 2026-12-02 |

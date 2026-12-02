@@ -27,6 +27,27 @@ services:
       driver: json-file
       options: { max-size: "20m", max-file: "5" }
 
+  worker:
+    build:
+      context: ../../..
+      dockerfile: infra/docker/images/api.Dockerfile
+    command: ["node", "-r", "@swc-node/register", "apps/worker/src/main.ts"]
+    env_file:
+      - ../../../.env
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://gateway:${POSTGRES_PASSWORD:-gateway}@postgres:5432/gateway
+      REDIS_URL: redis://redis:6379
+      SKIP_MIGRATIONS: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    mem_limit: 320m
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+
   postgres:
     image: postgres:16-alpine
     environment:

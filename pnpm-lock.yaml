@@ -59,6 +59,9 @@ importers:
       '@gateway/observability':
         specifier: workspace:*
         version: link:../../packages/observability
+      '@gateway/ops':
+        specifier: workspace:*
+        version: link:../../packages/ops
       '@gateway/payments':
         specifier: workspace:*
         version: link:../../packages/payments
@@ -117,6 +120,37 @@ importers:
       tsx:
         specifier: ^4.19.2
         version: 4.23.15
+
+  apps/worker:
+    dependencies:
+      '@gateway/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@gateway/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@gateway/ledger':
+        specifier: workspace:*
+        version: link:../../packages/ledger
+      '@gateway/observability':
+        specifier: workspace:*
+        version: link:../../packages/observability
+      '@gateway/ops':
+        specifier: workspace:*
+        version: link:../../packages/ops
+      '@gateway/payments':
+        specifier: workspace:*
+        version: link:../../packages/payments
+    devDependencies:
+      '@swc-node/register':
+        specifier: ^1.10.9
+        version: 1.12.1(@swc/core@1.16.22)(@swc/types@0.1.28)(typescript@5.9.3)
+      '@swc/core':
+        specifier: ^1.10.1
+        version: 1.16.22
+      dotenv:
+        specifier: ^16.4.5
+        version: 16.6.1
 
   packages/auth:
     dependencies:
@@ -191,6 +225,28 @@ importers:
         version: 8.23.1
 
   packages/observability: {}
+
+  packages/ops:
+    dependencies:
+      '@gateway/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@gateway/ledger':
+        specifier: workspace:*
+        version: link:../ledger
+      '@gateway/payments':
+        specifier: workspace:*
+        version: link:../payments
+    devDependencies:
+      '@types/pg':
+        specifier: ^8.11.10
+        version: 8.23.1
+      dotenv:
+        specifier: ^16.4.5
+        version: 16.6.1
+      pg:
+        specifier: ^8.23.1
+        version: 8.23.1
 
   packages/payments:
     dependencies:

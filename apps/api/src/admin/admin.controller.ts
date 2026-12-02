@@ -21,9 +21,9 @@ import {
   UpsertProviderDto,
 } from './admin.dto';
 import { AdminService } from './admin.service';
-import { HoldReaper } from '../holds/hold-reaper';
-import { ReconciliationService } from './reconciliation.service';
-import { ProviderReconciliationService } from '../payments/provider-reconciliation.service';
+import { HoldReaper } from '@gateway/ops';
+import { ReconciliationService } from '@gateway/ops';
+import { ProviderReconciliationService } from '@gateway/ops';
 import { SettingsService } from './settings.service';
 
 @ApiTags('admin')

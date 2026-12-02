@@ -23,7 +23,8 @@
     "test:coverage": "vitest run --coverage",
     "compose:prod:up": "docker compose -f infra/docker/compose/docker-compose.prod.yml up -d --build",
     "compose:prod:down": "docker compose -f infra/docker/compose/docker-compose.prod.yml down",
-    "pay:check": "tsx scripts/check-nowpayments.ts"
+    "pay:check": "tsx scripts/check-nowpayments.ts",
+    "dev:worker": "pnpm --filter @gateway/worker dev"
   },
   "devDependencies": {
     "@gateway/contracts": "workspace:*",

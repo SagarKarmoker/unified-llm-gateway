@@ -21,8 +21,11 @@ if (!url) {
   const provider = new MockPaymentProvider(secret);
   const payments = new PaymentService({ pool }, ledger, provider);
 
+  const createdUsers: string[] = [];
+
   async function createUser(): Promise<string> {
     const userId = `user_${randomUUID()}`;
+    createdUsers.push(userId);
     await pool.query(
       `INSERT INTO "user" (id, name, email, email_verified) VALUES ($1, $2, $3, false)`,
       [userId, 'Pay Test', `${userId}@test.local`],
@@ -50,6 +53,10 @@ if (!url) {
   }
 
   afterAll(async () => {
+    // Deleting the users cascades their intents; keep the dev DB free of test top-ups.
+    if (createdUsers.length) {
+      await pool.query(`DELETE FROM "user" WHERE id = ANY($1::text[])`, [createdUsers]);
+    }
     await pool.end();
   });
 

@@ -5,7 +5,7 @@
 import { config as loadDotenv } from 'dotenv';
 import { Pool } from 'pg';
 import { PostgresLedger, type SqlPool } from '@gateway/ledger';
-import { HoldReaper } from '../apps/api/src/holds/hold-reaper';
+import { HoldReaper } from '@gateway/ops';
 
 loadDotenv({ path: ['.env', '../.env'] });
 

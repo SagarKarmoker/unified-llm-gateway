@@ -19,6 +19,7 @@ pnpm db:migrate               # apply packages/db/drizzle migrations
 pnpm test                     # unit + Postgres contract tests
 pnpm typecheck
 pnpm dev                      # api on :3000, swagger at /docs
+pnpm dev:worker               # scheduled jobs (separate process)
 ```
 
 Auth and API smoke (server running):
@@ -97,10 +98,13 @@ Streaming, provider failover, rate limiting and payments land in later sprints â
 
 ```
 apps/api              NestJS HTTP surface (/v1, console, admin)
+apps/worker           scheduled reaper + reconciliation (no HTTP)
 packages/config        typed, fail-fast environment schema
 packages/contracts     money, error taxonomy, chat contracts (single source of truth)
 packages/ledger        append-only credit ledger port + in-memory reference implementation
 packages/providers     provider ports, mock provider, modelâ†’provider registry
+packages/ops           hold reaper, internal + provider reconciliation
+packages/payments      NowPayments/mock providers, IPN signatures, provider factory
 infra/docker/compose   local postgres + redis
 docs/                  SDLC, requirements, architecture, ADRs, runbooks
 shared_memory.md       agile board and agent handoff protocol

@@ -23,6 +23,10 @@ export const EnvSchema = z.object({
   TRUSTED_ORIGINS: z.string().default('http://localhost:5173'),
 
   GATEWAY_MARGIN_BPS: z.coerce.number().int().min(0).max(10_000).default(1000),
+  WORKER_REAP_INTERVAL_MS: z.coerce.number().int().min(1_000).max(86_400_000).default(300_000),
+  WORKER_RECONCILE_INTERVAL_MS: z.coerce.number().int().min(1_000).max(86_400_000).default(3_600_000),
+  WORKER_HOLD_TTL_MS: z.coerce.number().int().min(1_000).max(86_400_000).default(900_000),
+
   PROVIDER_FAILURE_THRESHOLD: z.coerce.number().int().min(1).max(100).default(3),
   PROVIDER_COOLDOWN_MS: z.coerce.number().int().min(100).max(3_600_000).default(30_000),
 

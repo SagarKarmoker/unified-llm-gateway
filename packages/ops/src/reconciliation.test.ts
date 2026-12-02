@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { config as loadDotenv } from 'dotenv';
 import { Pool } from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
-import { ReconciliationService } from './reconciliation.service';
+import { ReconciliationService } from './reconciliation';
 
 loadDotenv({ path: ['.env', '../../.env'] });
 
@@ -16,8 +16,11 @@ if (!url) {
   const pool = new Pool({ connectionString: url, max: 5 });
   const reconciliation = new ReconciliationService({ pool });
 
+  const created = { users: [] as string[], events: [] as string[] };
+
   async function createUser(): Promise<string> {
     const userId = `user_${randomUUID()}`;
+    created.users.push(userId);
     await pool.query(
       `INSERT INTO "user" (id, name, email, email_verified) VALUES ($1, $2, $3, false)`,
       [userId, 'Recon Test', `${userId}@test.local`],
@@ -26,6 +29,13 @@ if (!url) {
   }
 
   afterAll(async () => {
+    // Remove the anomalies this suite deliberately creates so the dev DB stays reconcilable.
+    if (created.events.length) {
+      await pool.query(`DELETE FROM payment_events WHERE id = ANY($1::text[])`, [created.events]);
+    }
+    if (created.users.length) {
+      await pool.query(`DELETE FROM "user" WHERE id = ANY($1::text[])`, [created.users]);
+    }
     await pool.end();
   });
 
@@ -34,6 +44,7 @@ if (!url) {
       const userId = await createUser();
       const intentId = `intent_${randomUUID()}`;
       const eventId = `evt_${randomUUID()}`;
+      created.events.push(eventId);
       await pool.query(
         `INSERT INTO payment_intents (id, user_id, amount_micro, status) VALUES ($1, $2, 1000000, 'finished')`,
         [intentId, userId],

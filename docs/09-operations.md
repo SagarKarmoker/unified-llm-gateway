@@ -35,6 +35,21 @@ Dashboards live in the observability tool and are linked from this document when
 
 ---
 
+## 2.1 Scheduled jobs (worker)
+
+`apps/worker` runs the periodic jobs; it is a separate process so the api never blocks on
+maintenance work. Jobs never overlap themselves — a tick during a long run is skipped and logged.
+
+| Job | Default interval | Env | Does |
+|---|---|---|---|
+| `holds.reap` | 5 min | `WORKER_REAP_INTERVAL_MS`, `WORKER_HOLD_TTL_MS` | settles abandoned holds at 0 + audit |
+| `reconcile.internal` | 60 min | `WORKER_RECONCILE_INTERVAL_MS` | credited-event↔ledger join, orphans, stale intents/holds |
+| `reconcile.provider` | 60 min | `WORKER_RECONCILE_INTERVAL_MS` | read-only status/amount diff against the payment provider |
+
+Start it with `pnpm dev:worker` locally, or the `worker` service in
+`infra/docker/compose/docker-compose.prod.yml`. Logs are JSON (`worker_started`, `task_done`,
+`task_failed`, `task_skipped`); alert on `task_failed` and on repeated `task_skipped`.
+
 ## 3. Runbooks
 
 `docs/operations/runbooks/`:
