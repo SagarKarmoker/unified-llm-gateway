@@ -1,0 +1,23 @@
+{
+  "name": "unified-llm-gateway",
+  "version": "0.0.0",
+  "private": true,
+  "packageManager": "pnpm@11.0.8",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @gateway/api dev",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "pnpm -r typecheck",
+    "verify": "pnpm typecheck && pnpm test",
+    "compose:up": "docker compose -f infra/docker/compose/docker-compose.yml up -d",
+    "compose:down": "docker compose -f infra/docker/compose/docker-compose.yml down"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

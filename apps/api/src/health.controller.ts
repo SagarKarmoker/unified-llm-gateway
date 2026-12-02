@@ -1,0 +1,28 @@
+import { Controller, Get, Inject } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import type { Env } from '@gateway/config';
+import { APP_ENV } from './tokens';
+
+@ApiTags('ops')
+@Controller()
+export class HealthController {
+  constructor(@Inject(APP_ENV) private readonly env: Env) {}
+
+  @Get('healthz')
+  @ApiOperation({ summary: 'Liveness probe' })
+  health(): { status: 'ok'; uptimeSeconds: number } {
+    return { status: 'ok', uptimeSeconds: Math.round(process.uptime()) };
+  }
+
+  @Get('readyz')
+  @ApiOperation({ summary: 'Readiness probe: required dependencies are configured' })
+  ready(): { status: 'ready' | 'degraded'; checks: Record<string, boolean> } {
+    const checks = {
+      databaseConfigured: this.env.DATABASE_URL.length > 0,
+      redisConfigured: this.env.REDIS_URL.length > 0,
+      paymentsConfigured: Boolean(this.env.NOWPAYMENTS_API_KEY && this.env.NOWPAYMENTS_IPN_SECRET),
+    };
+    const ready = checks.databaseConfigured && checks.redisConfigured;
+    return { status: ready ? 'ready' : 'degraded', checks };
+  }
+}

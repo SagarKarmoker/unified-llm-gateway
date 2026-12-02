@@ -12,6 +12,7 @@ remove the row when you delete one. A phase is not "done" while its documents ar
 
 | # | Document | Covers | Read it when |
 |---|---|---|---|
+| — | [Project state](../shared_memory.md) | Live board, lanes, decisions, verification | Starting any work; handing off |
 | 01 | [Overview](./01-overview.md) | Purpose, actors, scope, NFR targets | Onboarding; scope questions |
 | 02 | [Lifecycle](./02-lifecycle.md) | Phases, gates, traceability | Planning a piece of work |
 | 03 | [Inception](./03-inception.md) | Charter, open decisions log | Before writing requirements |
@@ -50,6 +51,9 @@ Cross-cutting  → 01-overview.md, 02-lifecycle.md, 11-governance.md, 12-risk-re
 ```
 docs/
   index.md                    ← this file
+  adr/0001-money-representation.md
+  adr/0002-append-only-ledger.md
+  adr/0003-dev-runtime-and-build.md
   01-overview.md              product, actors, scope, NFRs
   02-lifecycle.md             phases, gates, traceability
   03-inception.md             P0

@@ -1,0 +1,49 @@
+import { z } from 'zod';
+
+/**
+ * Single source of truth for environment configuration.
+ * Fail-fast: the process must not start with an invalid configuration.
+ */
+/** `FOO=` in a dotenv file means "unset", not "empty string". */
+const optionalString = z.preprocess(
+  (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+  z.string().min(1).optional(),
+);
+
+export const EnvSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+  LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
+
+  DATABASE_URL: z.string().url(),
+  REDIS_URL: z.string().url(),
+
+  GATEWAY_MARGIN_BPS: z.coerce.number().int().min(0).max(10_000).default(1000),
+
+  NOWPAYMENTS_API_KEY: optionalString,
+  NOWPAYMENTS_IPN_SECRET: optionalString,
+  NOWPAYMENTS_API_BASE: z.string().url().default('https://api-sandbox.nowpayments.io/v1'),
+});
+
+export type Env = z.infer<typeof EnvSchema>;
+
+export class EnvValidationError extends Error {
+  constructor(public readonly issues: string[]) {
+    super(`Invalid environment configuration:\n- ${issues.join('\n- ')}`);
+    this.name = 'EnvValidationError';
+  }
+}
+
+/**
+ * Parse an environment bag. Never read `process.env` directly anywhere else —
+ * inject the resulting object instead (testable, typed, fail-fast).
+ */
+export function loadEnv(source: Record<string, string | undefined> = process.env): Env {
+  const result = EnvSchema.safeParse(source);
+  if (!result.success) {
+    throw new EnvValidationError(
+      result.error.issues.map((issue) => `${issue.path.join('.') || '<root>'}: ${issue.message}`),
+    );
+  }
+  return result.data;
+}

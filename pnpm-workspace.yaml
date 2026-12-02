@@ -1,0 +1,11 @@
+packages:
+  - apps/*
+  - packages/*
+
+allowBuilds:
+  '@nestjs/core': set this to true or false
+  esbuild: true
+
+onlyBuiltDependencies:
+  - esbuild
+  - '@nestjs/core'
