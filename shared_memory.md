@@ -35,11 +35,11 @@ evidence.
 
 | Field | Value |
 |---|---|
-| Milestone | M0 complete, M1 ~75%, **M2 started** (non-streaming chat with billing live) |
-| Sprint | 1 complete; **Sprint 2 in progress** (S2-A..D done; S2-E, S2-F ready) |
+| Milestone | M0 complete, M1 ~85%, **M2 ~60%** (chat billing, streaming, failover, limits, metrics; load test pending) |
+| Sprint | 1 complete, **Sprint 2 complete** (S2-A..F), Sprint 3 defined |
 | Branch | `main` (trunk-based, PR per lane) |
 | Verified at | 2026-12-02, see §8 |
-| Billable traffic capable | **Yes, in principle** — non-streaming chat debits the ledger; no rate limiting or payments yet, so not public |
+| Billable traffic capable | **Yes, internally** — chat + streaming debit the ledger, rate limited, failover, metrics. No payments/admin yet, so not public |
 | Environment | local: compose postgres :54320, redis :63790, api :3000 |
 
 **Honest state:** identity, tenancy and money storage are real and tested against Postgres. The
@@ -82,12 +82,14 @@ worktrees.
 | 2026-12-02 | **S1-E** `/console/me`, `/console/keys`, `/console/usage`, `/v1/credits/balance` | smoke shows 12.500000 after seed |
 | 2026-12-02 | **S1-F** compose verified on host ports 54320/63790, migration script, CI with Postgres+Redis services, `scripts/smoke.sh` | `ci.yml`, smoke PASS |
 | 2026-12-02 | ADR-0004..0006 (SWC metadata, Drizzle + SQL ledger, Better Auth + key split) | `docs/adr/` |
+| 2026-12-02 | **S2-E** observability: `@gateway/observability` (metrics registry, redaction, JSON logger), request-id + access log + RED metrics middleware, `/metrics` | 4 tests + live scrape |
+| 2026-12-02 | **S2-F** contract lock: `apps/api/scripts/openapi.ts` writes committed OpenAPI, CI diff gate | 9 paths generated |
 | 2026-12-02 | **S2-C** failover: ordered candidates, per-provider circuit breaker (open/half-open/closed), failover only before first token | 4 breaker tests + 2 gateway tests |
 | 2026-12-02 | **S2-B** streaming: SSE chunk relay, consumer abort settles delivered tokens, mid-stream failure releases hold | 3 tests + live SSE run (charged 11 micro, usage row) |
 | 2026-12-02 | **S2-D** `@gateway/ratelimit` Redis token bucket (Lua, fail-open), `RateLimitGuard` on chat+models with headers | 6 tests; smoke burst rejects |
 | 2026-12-02 | **S2-A** `/v1/chat/completions`: estimate → hold → provider → settle → usage + audit, replay guard, charge capped at hold | 5 gateway tests + smoke charges 12.5 USD balance |
 
-Verification totals: **92 tests / 14 files**, **6 projects typecheck clean**, 9-step end-to-end smoke PASS.
+Verification totals: **96 tests / 15 files**, **6 projects typecheck clean**, 9-step end-to-end smoke PASS.
 
 ---
 
@@ -105,8 +107,8 @@ failure, and is rate limited.
 | S2-B | SSE streaming: token relay, client abort settles delivered usage, terminal chunk settles | integrator | S2-A | `done` | 3 stream tests (normal, abort, pre-first-chunk failure) + smoke SSE asserts chunks, [DONE], balance drop |
 | S2-C | Resilience: timeouts, failover before first token, per-provider circuit breaker | integrator | S2-A | `done` | 4 breaker tests + 2 gateway failover tests: recovery provider used, circuit opens, hold released |
 | S2-D | Rate limiting: Redis token bucket per key (IP-based deferred), `429` + `Retry-After` + `x-ratelimit-*` | integrator | — | `done` | 6 limiter tests + smoke burst: 30 calls yield at least one 429 |
-| S2-E | Observability: request ids, structured logs with redaction, `/metrics`, spans around provider calls | — | — | `todo` | one request emits id, latency, tokens, settle outcome; no prompt text in logs |
-| S2-F | Contract lock: committed `openapi.json`, CI diff check, generated SDK types | — | S2-A | `todo` | CI fails on uncommitted contract change |
+| S2-E | Observability: request ids, structured JSON logs with redaction, `/metrics` RED + gateway counters | integrator | — | `done` | 4 package tests; `/metrics` shows `http_requests_total` and `gateway_requests_total` after smoke |
+| S2-F | Contract lock: committed `openapi.json`, CI diff check | integrator | S2-A | `done` | `pnpm openapi` writes 9 paths; CI runs `git diff --exit-code` (SDK types deferred, TD-18) |
 
 ### 5.2 Path ownership (no overlap)
 
@@ -202,7 +204,7 @@ integrator.
 
 ## 6. Backlog
 
-### Sprint 3
+### Sprint 3 (next; S3-1 needs sandbox credentials from the owner)
 | ID | Item | Epic |
 |---|---|---|
 | S3-1 | NowPayments invoice + IPN endpoint (signature verify, replay-proof, raw body) | E3 |
@@ -240,6 +242,10 @@ Cards/Stripe, postpaid credit lines, orgs/teams, BYOK, fine-tuning, batch API, o
 | TD-12 | Streaming id is derived from request id; provider chunk ids are dropped | accept or map when a second provider lands |
 | TD-13 | No retry of the same provider (only failover to the next) | revisit with real provider error rates |
 | TD-14 | Breaker state is per-process, not shared | move to Redis when >1 replica |
+| TD-15 | No distributed tracing/spans (only request ids + metrics) | before M6 hardening |
+| TD-16 | `/metrics` is unauthenticated | restrict at the network layer before public launch |
+| TD-17 | Access log path label uses the matched route; unmatched paths collapse to the raw path | acceptable, watch cardinality |
+| TD-18 | No generated SDK types from the contract | Sprint 4 |
 
 ---
 
@@ -266,6 +272,7 @@ Cards/Stripe, postpaid credit lines, orgs/teams, BYOK, fine-tuning, batch API, o
 | D1 | Operating jurisdiction | public launch | Owner |
 | D2 | Tax treatment of top-ups | public launch | Owner |
 | D3 | Refund policy text | S3-1 launch gate | Owner |
+| D11 | NowPayments sandbox API key + IPN secret | S3-1 implementation (external credential) | Owner |
 | D5 | Trial credits: none or fixed | abuse posture, S2-D defaults | Owner |
 | D6 | Rate limit numbers (per key/IP) | S2-D final values | Tech Lead |
 | D8 | KYC stance for large top-ups | S3-1 | Owner |
@@ -283,10 +290,11 @@ credits) are used and flagged.
 | Command | Result | Date |
 |---|---|---|
 | `pnpm typecheck` | 6/6 projects clean (config, contracts, db, auth, ledger, providers, api) | 2026-12-02 |
-| `pnpm test` | 92 passed / 92, 14 files (incl. Postgres contract + gateway + breaker suites) | 2026-12-02 |
+| `pnpm test` | 96 passed / 96, 15 files (incl. Postgres contract, gateway, breaker, metrics suites) | 2026-12-02 |
 | `pnpm db:migrate` | 2 migrations applied; 13 tables, FKs + check constraints present | 2026-12-02 |
 | `./scripts/smoke.sh` | PASS (11 steps): signup → session → key → models → 401 → seed 12.5 → chat charged → usage → 429 burst → SSE stream billed → revoke → 401 | 2026-12-02 |
-| `GET /openapi.json` | 9 paths (chat + stream), bearer + cookie schemes | 2026-12-02 |
+| `GET /openapi.json` | 9 paths (chat + stream), bearer + cookie schemes; contract committed at `docs/requirements/contracts/openapi.json` | 2026-12-02 |
+| `GET /metrics` | Prometheus text: `http_requests_total`, `http_request_duration_ms`, `gateway_requests_total`, `gateway_charged_micro_total`, `gateway_tokens_total` | 2026-12-02 |
 | `pnpm compose:up` | postgres + redis healthy on 54320/63790 | 2026-12-02 |
 | Coverage | not measured (TD-1) | — |
 

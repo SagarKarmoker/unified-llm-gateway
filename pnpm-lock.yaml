@@ -53,6 +53,9 @@ importers:
       '@gateway/ledger':
         specifier: workspace:*
         version: link:../../packages/ledger
+      '@gateway/observability':
+        specifier: workspace:*
+        version: link:../../packages/observability
       '@gateway/providers':
         specifier: workspace:*
         version: link:../../packages/providers
@@ -180,6 +183,8 @@ importers:
       pg:
         specifier: ^8.23.1
         version: 8.23.1
+
+  packages/observability: {}
 
   packages/providers:
     dependencies:

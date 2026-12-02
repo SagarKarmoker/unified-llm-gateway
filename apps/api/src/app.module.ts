@@ -12,6 +12,7 @@ import { DbModule } from './db.module';
 import { HealthController } from './health.controller';
 import { KeysController } from './keys/keys.controller';
 import { ModelsController } from './models.controller';
+import { MetricsController } from './observability/metrics.controller';
 import { ProvidersModule } from './providers.module';
 import {
   APP_ENV,
@@ -34,6 +35,7 @@ import type { LedgerPort } from '@gateway/ledger';
     ConsoleUsageController,
     CreditsController,
     ChatController,
+    MetricsController,
   ],
   providers: [
     { provide: APP_ENV, useFactory: () => loadEnv() },
@@ -42,7 +44,7 @@ import type { LedgerPort } from '@gateway/ledger';
       useFactory: () => {
         const env = readEnv();
         return new RedisTokenBucket(
-          new Redis(env.REDIS_URL, { maxRetriesPerRequest: 1, lazyConnect: false }),
+          new Redis(env.REDIS_URL, { maxRetriesPerRequest: 1, lazyConnect: true }),
           { burst: env.RATE_LIMIT_BURST, perMinute: env.RATE_LIMIT_PER_MINUTE },
           (error) => console.error('rate_limit_redis_error', error),
         );

@@ -9,6 +9,7 @@ import {
 } from '@gateway/contracts';
 import { InsufficientFundsError, InvalidHoldError, type LedgerPort } from '@gateway/ledger';
 import type { SqlClient } from '@gateway/ledger';
+import { metrics } from '@gateway/observability';
 import type { CircuitBreaker, LlmProvider, ProviderRegistry } from '@gateway/providers';
 
 export interface SqlClientProvider {
@@ -220,6 +221,15 @@ export class GatewayService {
       }
       throw error;
     }
+
+    metrics.increment('gateway_requests_total', {
+      provider: provider.id,
+      model: input.request.model,
+      outcome: aborted ? 'aborted' : 'ok',
+    });
+    metrics.increment('gateway_charged_micro_total', { provider: provider.id }, Number(chargedMicro));
+    metrics.increment('gateway_tokens_total', { provider: provider.id, kind: 'prompt' }, completion.usage.promptTokens);
+    metrics.increment('gateway_tokens_total', { provider: provider.id, kind: 'completion' }, completion.usage.completionTokens);
 
     const shortfallMicro = priceMicro - chargedMicro;
     await this.recordUsage(input, provider, completion, costMicro, chargedMicro);

@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "node -r @swc-node/register/watch src/main.ts",
     "start": "node -r @swc-node/register src/main.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "openapi": "node -r @swc-node/register scripts/openapi.ts"
   },
   "dependencies": {
     "@gateway/config": "workspace:*",
@@ -26,7 +27,8 @@
     "express": "^4.21.2",
     "better-auth": "^1.7.29",
     "@gateway/ratelimit": "workspace:*",
-    "ioredis": "^5.4.2"
+    "ioredis": "^5.4.2",
+    "@gateway/observability": "workspace:*"
   },
   "devDependencies": {
     "@types/express": "^4.17.21",

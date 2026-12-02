@@ -16,7 +16,8 @@
     "compose:down": "docker compose -f infra/docker/compose/docker-compose.yml down",
     "db:generate": "pnpm --filter @gateway/db db:generate",
     "db:migrate": "pnpm --filter @gateway/db db:migrate",
-    "seed:credit": "tsx scripts/credit-user.ts"
+    "seed:credit": "tsx scripts/credit-user.ts",
+    "openapi": "pnpm --filter @gateway/api openapi"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

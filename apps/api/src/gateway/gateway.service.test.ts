@@ -20,7 +20,7 @@ if (!url) {
   const ledger = new PostgresLedger(pool as unknown as SqlPool);
 
   class FailingProvider implements LlmProvider {
-    readonly id = 'failing';
+    readonly id: string = 'failing';
     supports(modelId: string): boolean {
       return modelId.startsWith('failing/');
     }
