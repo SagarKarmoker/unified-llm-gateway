@@ -115,7 +115,7 @@ worktrees.
 | 2026-12-02 | **S2-D** `@gateway/ratelimit` Redis token bucket (Lua, fail-open), `RateLimitGuard` on chat+models with headers | 6 tests; smoke burst rejects |
 | 2026-12-02 | **S2-A** `/v1/chat/completions`: estimate → hold → provider → settle → usage + audit, replay guard, charge capped at hold | 5 gateway tests + smoke charges 12.5 USD balance |
 
-Verification totals: **163 tests / 28 files**, console + admin flow + worker + container stack + load smoke verified, live production invoice + public IPN verified, worker run verified, coverage gate green (65/55/60/65), **6 projects typecheck clean**, 9-step end-to-end smoke PASS.
+Verification totals: **227 tests / 35 files**, coverage 75.9% stmts / 83.1% branches; console, admin flow, worker, container stack (381 MB image) and load smoke verified, live production invoice + public IPN verified, worker run verified, coverage gate green (65/55/60/65), **6 projects typecheck clean**, 9-step end-to-end smoke PASS.
 
 ---
 
@@ -257,9 +257,12 @@ Cards/Stripe, postpaid credit lines, orgs/teams, BYOK, fine-tuning, batch API, o
 | # | Item | Trigger |
 |---|---|---|
 
-| TD-1b | Overall coverage 67.3% vs the 80% target in `docs/07-testing.md`; ledger/providers already ≥90% | raise with controller + worker tests |
+| TD-1b | Coverage 75.9% vs the 80% target; ledger/providers already ≥90% | remaining gap is controllers/worker glue |
 | TD-2 | Image runs TypeScript via SWC loader, not a compiled artifact (673 MB image) | revisit after launch (ADR-0007) |
-| TD-35 | Prod image contains devDependencies (vitest, vite, web) because install is unfiltered | filter the install or add a build stage |
+| ~~TD-35~~ | ~~image contains devDeps/web~~ | resolved: 673→381 MB; ~87 MB test-only packages remain until TD-2 |
+| TD-8b | Per-IP limits are env-only (not admin-editable) | add to `platform_settings` when needed |
+| TD-38 | `cf-connecting-ip`/`X-Forwarded-For` trusted unconditionally | only safe behind Cloudflare/proxy; gate or document per deployment |
+| TD-39 | `/readyz` pings Postgres but not Redis | add a Redis ping with timeout |
 | TD-36 | p97.5 174 ms locally vs the ≤80 ms overhead NFR; cost is 4 ledger/DB round trips per request | batch settle+usage+audit, tune pool, then re-run `load:smoke` |
 | TD-37 | `lastUsedAt` only updates on a key-cache miss (up to 60 s stale) | acceptable; revisit with async touch |
 | ~~TD-3~~ | ~~no compose api service~~ | resolved: prod compose builds/runs api + worker |
@@ -267,7 +270,7 @@ Cards/Stripe, postpaid credit lines, orgs/teams, BYOK, fine-tuning, batch API, o
 | ~~TD-5~~ | ~~admin bootstrap missing~~ | resolved: `pnpm admin:grant` + `AdminGuard` |
 | TD-6 | Session guard returns `invalid_api_key` for missing session | cosmetic; align when error taxonomy grows |
 | TD-7 | Charge is capped at the hold; under-estimate undercharges | add `LedgerPort.charge()` overage path in S2-C |
-| TD-8 | Rate limiting is per API key only (no per-IP bucket) | add IP bucket before public launch |
+| ~~TD-8~~ | ~~no per-IP bucket~~ | resolved; IP limits are env-only, not dashboard-editable (TD-8b) |
 | TD-9 | Rate limit headers use `burst` as the limit value | expose sustained rate too when D6 is decided |
 | TD-10 | Redis client has no shutdown hook | wire `onApplicationShutdown` before deployment |
 | ~~TD-11~~ | ~~No failover/retry~~ | resolved by S2-C |
@@ -275,7 +278,7 @@ Cards/Stripe, postpaid credit lines, orgs/teams, BYOK, fine-tuning, batch API, o
 | TD-13 | No retry of the same provider (only failover to the next) | revisit with real provider error rates |
 | TD-14 | Breaker state is per-process, not shared | move to Redis when >1 replica |
 | TD-15 | No distributed tracing/spans (only request ids + metrics) | before M6 hardening |
-| TD-16 | `/metrics` is unauthenticated | restrict at the network layer before public launch |
+| ~~TD-16~~ | ~~metrics unauthenticated~~ | resolved: `METRICS_TOKEN` header check |
 | TD-17 | Access log path label uses the matched route; unmatched paths collapse to the raw path | acceptable, watch cardinality |
 | TD-18 | No generated SDK types from the contract | Sprint 4 |
 | ~~TD-19~~ | ~~routing ignores the catalog~~ | resolved: routing is DB-driven (ADR-0010) |
@@ -342,7 +345,8 @@ credits) are used and flagged.
 | Command | Result | Date |
 |---|---|---|
 | `pnpm typecheck` | 6/6 projects clean (config, contracts, db, auth, ledger, providers, api) | 2026-12-02 |
-| `pnpm test:coverage` | 163 passed / 163, 28 files; coverage gate green | 2026-12-02 |
+| `pnpm test:coverage` | 227 passed / 227, 35 files; 75.9% stmts / 83.1% branches | 2026-12-02 |
+| `docker compose build && up` | 381 MB image, api healthy, migrations, readyz `databaseReachable: true` | 2026-12-02 |
 | `pnpm build` | `apps/web` tsc + vite build clean (243 kB JS / 74 kB gzip) | 2026-12-02 |
 | `pnpm load:smoke` | 20 conns / 10 s: **220 rps, p50 82 ms, p97.5 174 ms**, 0 non-2xx, 0 errors (after key-verification cache) | 2026-12-02 |
 | `pnpm compose:prod:up` | image builds, migrations run, api `healthy`, `/readyz` live, signup→key→402→credit→chat ok, worker `matched: true` | 2026-12-02 |

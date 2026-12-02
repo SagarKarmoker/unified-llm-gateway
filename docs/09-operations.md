@@ -40,6 +40,15 @@ Dashboards live in the observability tool and are linked from this document when
 `apps/worker` runs the periodic jobs; it is a separate process so the api never blocks on
 maintenance work. Jobs never overlap themselves — a tick during a long run is skipped and logged.
 
+### Rate limits and metrics access
+
+- Per-IP: `RATE_LIMIT_IP_BURST` (120) / `RATE_LIMIT_IP_PER_MINUTE` (600), applied **before** body
+  parsing and auth, keyed by `cf-connecting-ip` → first `X-Forwarded-For` hop → socket address.
+  Trusting those headers is only safe behind Cloudflare/the reverse proxy (TD-38).
+- Per-key: admin-editable settings, enforced by `RateLimitGuard`.
+- `/metrics` requires `x-metrics-token` when `METRICS_TOKEN` is set; leave it unset only on a
+  network-restricted deployment.
+
 | Job | Default interval | Env | Does |
 |---|---|---|---|
 | `holds.reap` | 5 min | `WORKER_REAP_INTERVAL_MS`, `WORKER_HOLD_TTL_MS` | settles abandoned holds at 0 + audit |

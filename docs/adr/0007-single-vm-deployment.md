@@ -37,8 +37,11 @@ is published, behind a reverse proxy for TLS.
   RTO 30 min still holds via restore-into-compose.
 - Scaling is vertical. A second replica requires moving Redis rate-limit state (already shared) and
   circuit-breaker state (TD-14), and lifting the PgBouncer-less connection ceiling.
-- The image includes dev dependencies because of the SWC loader; image size is traded for a working
-  decorator-metadata build. Revisit when a compiled build lands.
+- The image carries the SWC loader and a filtered install (api + worker + root). Measured
+  **673 MB → 381 MB** after removing a `chown -R` layer that duplicated the whole tree and excluding
+  `apps/web` + tests; ~87 MB of dev-only packages remain until a compiled build lands (TD-2/TD-35).
+- Console assets are not in the image: `apps/web` builds separately and is served same-origin
+  (ADR-0011).
 - Memory limits are enforced in compose so a leak restarts one service instead of OOM-killing the host.
 - `NOWPAYMENTS_*`, `BETTER_AUTH_SECRET`, `DATABASE_URL` are supplied as compose secrets/env, never
   baked into the image.

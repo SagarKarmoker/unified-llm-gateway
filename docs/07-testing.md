@@ -18,7 +18,7 @@
 | Load | 200 rps sustained, 50 concurrent streams | `pnpm load:smoke` (autocannon) | p95 overhead ≤ 80 ms, 0 ledger mismatches |
 
 Current measurement (local, mock provider, 20 connections, 10 s): **220 rps, p50 82 ms, p97.5 174 ms,
-0 non-2xx**. The ≤ 80 ms overhead target is not met yet; the remaining cost is the per-request ledger
+0 non-2xx**. Coverage: **75.9% statements / 83.1% branches** (target 80%, TD-1b). The ≤ 80 ms overhead target is not met yet; the remaining cost is the per-request ledger
 round trips (hold → settle → usage → audit). Tracked in `shared_memory.md` as TD-36.
 | Chaos | Provider 5xx / timeout / mid-stream drop | fault-injected adapters | failover works, no loss of funds |
 | Security | AuthZ matrix, IDOR, injection, IPN forgery | OWASP ZAP + manual review | no High/Critical |
