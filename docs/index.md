@@ -59,6 +59,8 @@ docs/
   adr/0006-better-auth-and-api-keys.md
   adr/0007-single-vm-deployment.md
   adr/0008-admin-editable-settings.md
+  adr/0009-public-ipn-ingress.md
+  adr/0010-db-driven-provider-catalog.md
   01-overview.md              product, actors, scope, NFRs
   02-lifecycle.md             phases, gates, traceability
   03-inception.md             P0

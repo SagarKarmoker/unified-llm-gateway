@@ -18,6 +18,8 @@ if (!url) {
   const ledger = new PostgresLedger(pool as unknown as SqlPool);
   const admin = new AdminService({ pool }, ledger);
 
+  const createdProviders: string[] = [];
+
   async function createUser(): Promise<string> {
     const userId = `user_${randomUUID()}`;
     await pool.query(
@@ -28,6 +30,10 @@ if (!url) {
   }
 
   afterAll(async () => {
+    // Providers cascade models and pricing rules; keep the shared catalog clean.
+    if (createdProviders.length) {
+      await pool.query(`DELETE FROM providers WHERE id = ANY($1::text[])`, [createdProviders]);
+    }
     await pool.end();
   });
 
@@ -35,6 +41,7 @@ if (!url) {
     it('registers providers and rejects duplicates', async () => {
       const id = `prov_${randomUUID().slice(0, 8)}`;
       const created = await admin.createProvider({ id, name: 'Test', adapter: 'mock', priority: 10 });
+      createdProviders.push(id);
       expect(created.id).toBe(id);
       expect(created.enabled).toBe(true);
 
@@ -43,23 +50,34 @@ if (!url) {
       ).rejects.toMatchObject({ code: 'invalid_request' });
     });
 
-    it('creates model aliases and validates the provider', async () => {
+    it('creates model aliases, routes and validates the provider', async () => {
       const providerId = `prov_${randomUUID().slice(0, 8)}`;
       await admin.createProvider({ id: providerId, name: 'Test', adapter: 'mock' });
+      createdProviders.push(providerId);
       const modelId = `alias/${randomUUID().slice(0, 8)}`;
 
-      const model = await admin.createModel({
-        id: modelId,
+      const model = await admin.createModel({ id: modelId, contextWindow: 8_192 });
+      expect(model.enabled).toBe(true);
+      expect(model.routes).toEqual([]);
+
+      const route = await admin.addRoute(modelId, {
         providerId,
         providerModel: 'upstream-model',
-        contextWindow: 8_192,
+        priority: 10,
       });
-      expect(model.providerId).toBe(providerId);
-      expect(model.enabled).toBe(true);
+      expect(route).toMatchObject({ providerId, providerModel: 'upstream-model', priority: 10 });
+
+      const listed = await admin.listModels();
+      const found = listed.data.find((entry) => entry.id === modelId);
+      expect(found?.routes).toHaveLength(1);
 
       await expect(
-        admin.createModel({ id: `x/${randomUUID()}`, providerId: 'nope', providerModel: 'x' }),
+        admin.addRoute(modelId, { providerId: 'nope', providerModel: 'x' }),
       ).rejects.toMatchObject({ code: 'invalid_request' });
+
+      await admin.removeRoute(modelId, providerId);
+      const after = await admin.listModels();
+      expect(after.data.find((entry) => entry.id === modelId)?.routes).toHaveLength(0);
 
       const disabled = await admin.updateModel(modelId, { enabled: false });
       expect(disabled.enabled).toBe(false);
@@ -68,8 +86,10 @@ if (!url) {
     it('appends pricing rules instead of mutating history', async () => {
       const providerId = `prov_${randomUUID().slice(0, 8)}`;
       await admin.createProvider({ id: providerId, name: 'Test', adapter: 'mock' });
+      createdProviders.push(providerId);
       const modelId = `price/${randomUUID().slice(0, 8)}`;
-      await admin.createModel({ id: modelId, providerId, providerModel: 'x' });
+      await admin.createModel({ id: modelId });
+      await admin.addRoute(modelId, { providerId, providerModel: 'x' });
 
       await admin.createPricingRule('admin_1', {
         modelId,

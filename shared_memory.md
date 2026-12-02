@@ -36,7 +36,7 @@ evidence.
 | Field | Value |
 |---|---|
 | Milestone | M0/M1 complete, M2 ~60%, M3 ~70% (payments built, credentials pending), M4 started |
-| Sprint | 1–4 core complete; live production payments enabled; **worker/scheduler done**; S4-E/F remain |
+| Sprint | 1–4 core complete; live production payments; worker/scheduler; **DB-driven routing done**; console UI remains |
 | Branch | `main` (trunk-based, PR per lane) |
 | Verified at | 2026-12-02, see §8 |
 | Billable traffic capable | **Yes, internally incl. top-ups** (mock payments); live NowPayments needs D11/D3 before public |
@@ -82,6 +82,7 @@ worktrees.
 | 2026-12-02 | **S1-E** `/console/me`, `/console/keys`, `/console/usage`, `/v1/credits/balance` | smoke shows 12.500000 after seed |
 | 2026-12-02 | **S1-F** compose verified on host ports 54320/63790, migration script, CI with Postgres+Redis services, `scripts/smoke.sh` | `ci.yml`, smoke PASS |
 | 2026-12-02 | ADR-0004..0006 (SWC metadata, Drizzle + SQL ledger, Better Auth + key split) | `docs/adr/` |
+| 2026-12-02 | **S4-E** catalog routing: `models` + `model_routes` (composite PK), DB loader with ConfiguredProvider alias mapping, holder + `POST /admin/registry/reload`, `catalog:seed`, route admin API | 6 loader tests + live reload + smoke |
 | 2026-12-02 | **S4-D** `apps/worker` + `@gateway/ops` extraction: overlap-guarded scheduler, graceful shutdown, JSON task logs; compose worker service | 4 tests + live run |
 | 2026-12-02 | Test hygiene: ops/payments suites delete their own users/events; dev DB reconciled to 0 anomalies | psql counts 0/0/0 |
 | 2026-12-02 | Live production payments: production base + `ALLOW_LIVE_PAYMENTS=true`, Cloudflare quick tunnel for IPN, first unpaid invoice created | ADR-0009, `scripts/tunnel.sh` |
@@ -105,7 +106,7 @@ worktrees.
 | 2026-12-02 | **S2-D** `@gateway/ratelimit` Redis token bucket (Lua, fail-open), `RateLimitGuard` on chat+models with headers | 6 tests; smoke burst rejects |
 | 2026-12-02 | **S2-A** `/v1/chat/completions`: estimate → hold → provider → settle → usage + audit, replay guard, charge capped at hold | 5 gateway tests + smoke charges 12.5 USD balance |
 
-Verification totals: **146 tests / 24 files**, live production invoice + public IPN verified, worker run verified, coverage gate green (65/55/60/65), **6 projects typecheck clean**, 9-step end-to-end smoke PASS.
+Verification totals: **156 tests / 26 files**, live production invoice + public IPN verified, worker run verified, coverage gate green (65/55/60/65), **6 projects typecheck clean**, 9-step end-to-end smoke PASS.
 
 ---
 
@@ -263,7 +264,8 @@ Cards/Stripe, postpaid credit lines, orgs/teams, BYOK, fine-tuning, batch API, o
 | TD-16 | `/metrics` is unauthenticated | restrict at the network layer before public launch |
 | TD-17 | Access log path label uses the matched route; unmatched paths collapse to the raw path | acceptable, watch cardinality |
 | TD-18 | No generated SDK types from the contract | Sprint 4 |
-| TD-19 | Gateway routing still uses the in-code registry; `providers`/`models` rows do not drive routing yet | S4-E |
+| ~~TD-19~~ | ~~routing ignores the catalog~~ | resolved: routing is DB-driven (ADR-0010) |
+| TD-33 | `model_routes.priority` is stored but failover order uses provider priority (flat registry) | per-alias ordering when a second live provider lands |
 | TD-30 | Quick tunnel hostname changes on restart; invoices created against an old URL are dead | named tunnel + DNS on the VM |
 | TD-31 | Signed IPN replay window is not explicitly bounded (blocked by unique event id) | add a timestamp/age check if the provider adds signed timestamps |
 | TD-28 | Settings cache is per-process (15 s) | acceptable on one VM; revisit with replicas |
@@ -298,6 +300,7 @@ Cards/Stripe, postpaid credit lines, orgs/teams, BYOK, fine-tuning, batch API, o
 | AD-11 | Schema generated for auth tables, hand-written for domain | regenerate from config, no drift | ADR-0005/0006 |
 | AD-12 | Deployable on one 4 GB VM via compose with memory limits | owner provisioned one VM (D9) | ADR-0007 |
 | AD-13 | Margin + rate limits are DB settings, per-model pricing rules override | owner wants dashboard control (D6/D10) | ADR-0008 |
+| AD-14 | Routing is built from `providers` + `models` + `model_routes` at boot/reload | admin edits must change routing | ADR-0010 |
 
 ### 7.2 Open decisions
 | # | Decision | Blocks | Owner |
@@ -323,7 +326,7 @@ credits) are used and flagged.
 | Command | Result | Date |
 |---|---|---|
 | `pnpm typecheck` | 6/6 projects clean (config, contracts, db, auth, ledger, providers, api) | 2026-12-02 |
-| `pnpm test:coverage` | 146 passed / 146, 24 files; coverage gate green | 2026-12-02 |
+| `pnpm test:coverage` | 156 passed / 156, 26 files; coverage gate green | 2026-12-02 |
 | `pnpm dev:worker` | boots, schedules 3 jobs, `task_done` for reap + reconciliation, SIGTERM shuts down cleanly | 2026-12-02 |
 | `pnpm db:migrate` | 2 migrations applied; 13 tables, FKs + check constraints present | 2026-12-02 |
 | `./scripts/smoke.sh` | PASS (14 steps): signup → session → key → models → 401 → seed 12.5 → chat charged → usage → 429 burst → SSE stream billed → revoke → 401 | 2026-12-02 |

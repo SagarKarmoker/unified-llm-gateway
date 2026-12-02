@@ -20,10 +20,15 @@ if (!url) {
 
   afterAll(async () => {
     // Leave the shared dev database in its default state.
+    if (createdProviders.length) {
+      await pool.query(`DELETE FROM providers WHERE id = ANY($1::text[])`, [createdProviders]);
+    }
     await pool.query(`DELETE FROM platform_settings WHERE key = 'platform'`);
     settings['cached'] = null;
     await pool.end();
   });
+
+  const createdProviders: string[] = [];
 
   async function createModelWithRule(rule: {
     marginBps: number;
@@ -31,13 +36,15 @@ if (!url) {
     completion: string;
   }): Promise<string> {
     const providerId = `prov_${randomUUID().slice(0, 8)}`;
+    createdProviders.push(providerId);
     const modelId = `priced/${randomUUID().slice(0, 8)}`;
     await pool.query(
       `INSERT INTO providers (id, name, adapter) VALUES ($1, 'P', 'mock')`,
       [providerId],
     );
+    await pool.query(`INSERT INTO models (id) VALUES ($1)`, [modelId]);
     await pool.query(
-      `INSERT INTO models (id, provider_id, provider_model) VALUES ($1, $2, 'x')`,
+      `INSERT INTO model_routes (alias, provider_id, provider_model) VALUES ($1, $2, 'x')`,
       [modelId, providerId],
     );
     await pool.query(

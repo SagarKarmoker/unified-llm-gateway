@@ -1,7 +1,10 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
+  Inject,
   Param,
   Patch,
   Post,
@@ -15,6 +18,7 @@ import {
   AdjustmentDto,
   CreateModelDto,
   CreatePricingRuleDto,
+  CreateRouteDto,
   UpdateModelDto,
   SettingsPatchDto,
   UpdateProviderDto,
@@ -25,6 +29,8 @@ import { HoldReaper } from '@gateway/ops';
 import { ReconciliationService } from '@gateway/ops';
 import { ProviderReconciliationService } from '@gateway/ops';
 import { SettingsService } from './settings.service';
+import { ProviderRegistryHolder } from '../providers/catalog-loader';
+import { PROVIDER_REGISTRY } from '../tokens';
 
 @ApiTags('admin')
 @ApiBearerAuth()
@@ -37,6 +43,7 @@ export class AdminController {
     private readonly reconciliation: ReconciliationService,
     private readonly settings: SettingsService,
     private readonly providerReconciliation: ProviderReconciliationService,
+    @Inject(PROVIDER_REGISTRY) private readonly registry: ProviderRegistryHolder,
   ) {}
 
   @Get('overview')
@@ -75,6 +82,19 @@ export class AdminController {
     return this.admin.createModel(body);
   }
 
+  @Post('models/:id/routes')
+  @ApiOperation({ summary: 'Bind an alias to a provider (lowest priority is tried first)' })
+  addRoute(@Param('id') id: string, @Body() body: CreateRouteDto) {
+    return this.admin.addRoute(id, body);
+  }
+
+  @Delete('models/:id/routes/:providerId')
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Remove a provider binding from an alias' })
+  async removeRoute(@Param('id') id: string, @Param('providerId') providerId: string): Promise<void> {
+    await this.admin.removeRoute(id, providerId);
+  }
+
   @Patch('models/:id')
   @ApiOperation({ summary: 'Enable/disable an alias or change its upstream id' })
   updateModel(@Param('id') id: string, @Body() body: UpdateModelDto) {
@@ -98,6 +118,12 @@ export class AdminController {
   reap(@Body() body: { olderThanMinutes?: number }) {
     const threshold = body?.olderThanMinutes ?? 15;
     return this.reaper.reap(threshold * 60_000);
+  }
+
+  @Post('registry/reload')
+  @ApiOperation({ summary: 'Reload the provider/model catalog into the routing registry' })
+  reloadRegistry() {
+    return this.registry.reload();
   }
 
   @Get('settings')

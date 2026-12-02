@@ -24,6 +24,18 @@ export class ProviderRegistry {
     return [...this.providers];
   }
 
+  /** Public aliases and their provider, sorted for stable API output. */
+  listModels(): { alias: string; providerId: string }[] {
+    const rows: { alias: string; providerId: string }[] = [];
+    for (const provider of this.providers) {
+      const models = (provider as { models?: () => readonly string[] }).models;
+      for (const alias of models?.call(provider) ?? []) {
+        rows.push({ alias, providerId: provider.id });
+      }
+    }
+    return rows.sort((a, b) => a.alias.localeCompare(b.alias));
+  }
+
   resolve(modelId: string): LlmProvider {
     const provider = this.providers.find((candidate) => candidate.supports(modelId));
     if (!provider) {

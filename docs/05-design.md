@@ -149,9 +149,10 @@ Creates a **compensating ledger entry** with actor + reason. Never a balance `UP
 ## 6. Data model (v1, condensed)
 
 `users`, `accounts` (Better Auth), `sessions`, `api_keys` (hashed, prefix-displayable),
-`providers`, `models` (alias → provider model + price), `pricing_rules` (margin, per-token rates,
-versioned), `ledger_accounts`, `ledger_entries` (append-only), `holds`, `usage_records`,
-`payment_intents`, `payment_events` (raw IPN store), `webhook_deliveries`, `audit_log`.
+`providers`, `models` (public alias metadata), `model_routes` (alias → provider + upstream model,
+many per alias, priority), `pricing_rules` (margin, per-token rates, append-only),
+`platform_settings` (margin/limits/min top-up), `ledger_accounts`, `ledger_entries` (append-only),
+`holds`, `usage_records`, `payment_intents`, `payment_events` (raw IPN store), `audit_log`.
 
 Invariants enforced in the database, not only in code:
 

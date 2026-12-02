@@ -10,7 +10,12 @@ import {
 import { InsufficientFundsError, InvalidHoldError, type LedgerPort } from '@gateway/ledger';
 import type { SqlClient } from '@gateway/ledger';
 import { metrics } from '@gateway/observability';
-import type { CircuitBreaker, LlmProvider, ProviderRegistry } from '@gateway/providers';
+import type { CircuitBreaker, LlmProvider } from '@gateway/providers';
+
+/** Anything that can list providers for an alias (registry or DB-backed holder). */
+export interface ProviderResolver {
+  resolveAll(modelId: string): readonly LlmProvider[];
+}
 
 export interface SqlClientProvider {
   readonly pool: SqlClient;
@@ -59,7 +64,7 @@ export function estimatePromptTokens(request: ChatCompletionRequest): number {
 export class GatewayService {
   constructor(
     private readonly ledger: LedgerPort,
-    private readonly registry: ProviderRegistry,
+    private readonly registry: ProviderResolver,
     private readonly db: SqlClientProvider,
     private readonly marginBps: number,
     private readonly timeoutMs = 30_000,

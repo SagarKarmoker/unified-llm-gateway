@@ -23,7 +23,7 @@ import { SettingsService } from './admin/settings.service';
 import { PaymentsController } from './payments/payments.controller';
 import { AdminService } from './admin/admin.service';
 import { HoldReaper, ProviderReconciliationService, ReconciliationService } from '@gateway/ops';
-import { ProvidersModule } from './providers.module';
+import { ProviderCatalogLoader, ProviderRegistryHolder } from './providers/catalog-loader';
 import {
   APP_ENV,
   DB_CLIENT,
@@ -35,11 +35,10 @@ import {
   RATE_LIMITER,
 } from './tokens';
 import { loadEnv as readEnv } from '@gateway/config';
-import type { ProviderRegistry } from '@gateway/providers';
 import type { LedgerPort } from '@gateway/ledger';
 
 @Module({
-  imports: [ProvidersModule, DbModule],
+  imports: [DbModule],
   controllers: [
     HealthController,
     ModelsController,
@@ -53,6 +52,19 @@ import type { LedgerPort } from '@gateway/ledger';
   ],
   providers: [
     { provide: APP_ENV, useFactory: () => loadEnv() },
+    {
+      provide: PROVIDER_REGISTRY,
+      useFactory: async (client: { pool: unknown }) => {
+        const holder = new ProviderRegistryHolder(
+          new ProviderCatalogLoader(client as never, () => process.env, (message, fields) =>
+            console.warn(message, fields),
+          ),
+        );
+        await holder.reload();
+        return holder;
+      },
+      inject: [DB_CLIENT],
+    },
     {
       provide: RATE_LIMITER,
       useFactory: () => {
@@ -123,7 +135,7 @@ import type { LedgerPort } from '@gateway/ledger';
       provide: GATEWAY_SERVICE,
       useFactory: (
         ledger: LedgerPort,
-        registry: ProviderRegistry,
+        registry: ProviderRegistryHolder,
         client: { pool: unknown },
         pricing: PricingService,
       ) =>

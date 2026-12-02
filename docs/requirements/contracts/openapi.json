@@ -397,6 +397,82 @@
         ]
       }
     },
+    "/admin/models/{id}/routes": {
+      "post": {
+        "operationId": "AdminController_addRoute",
+        "summary": "Bind an alias to a provider (lowest priority is tried first)",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateRouteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/admin/models/{id}/routes/{providerId}": {
+      "delete": {
+        "operationId": "AdminController_removeRoute",
+        "summary": "Remove a provider binding from an alias",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "providerId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/admin/models/{id}": {
       "patch": {
         "operationId": "AdminController_updateModel",
@@ -499,6 +575,26 @@
       "post": {
         "operationId": "AdminController_reap",
         "summary": "Release holds older than the threshold (default 15 minutes)",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/admin/registry/reload": {
+      "post": {
+        "operationId": "AdminController_reloadRegistry",
+        "summary": "Reload the provider/model catalog into the routing registry",
         "parameters": [],
         "responses": {
           "201": {
@@ -876,14 +972,6 @@
             "type": "string",
             "example": "mock/echo"
           },
-          "providerId": {
-            "type": "string",
-            "example": "mock"
-          },
-          "providerModel": {
-            "type": "string",
-            "example": "echo"
-          },
           "contextWindow": {
             "type": "number"
           },
@@ -893,7 +981,31 @@
           }
         },
         "required": [
-          "id",
+          "id"
+        ]
+      },
+      "CreateRouteDto": {
+        "type": "object",
+        "properties": {
+          "providerId": {
+            "type": "string",
+            "example": "mock"
+          },
+          "providerModel": {
+            "type": "string",
+            "example": "echo"
+          },
+          "priority": {
+            "type": "number",
+            "default": 100,
+            "description": "Lower value is tried first"
+          },
+          "enabled": {
+            "type": "boolean",
+            "default": true
+          }
+        },
+        "required": [
           "providerId",
           "providerModel"
         ]
@@ -903,9 +1015,6 @@
         "properties": {
           "enabled": {
             "type": "boolean"
-          },
-          "providerModel": {
-            "type": "string"
           },
           "contextWindow": {
             "type": "number"

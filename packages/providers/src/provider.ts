@@ -29,6 +29,11 @@ export interface ProviderHealthPort {
 
 export interface LlmProvider extends ChatPort, StreamPort, ProviderHealthPort {
   readonly id: string;
+  /**
+   * True when the platform cannot derive this provider's prices itself, so billing must use a
+   * `pricing_rules` entry rather than the adapter's estimate (ADR-0008).
+   */
+  readonly requiresPricing?: boolean;
   /** Whether this provider can serve a public model alias. */
   supports(modelId: string): boolean;
   /** Provider-side model id for a public alias (e.g. `openai/gpt-4o-mini` -> `gpt-4o-mini`). */

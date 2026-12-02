@@ -82,17 +82,6 @@ export class CreateModelDto {
   @MaxLength(128)
   id!: string;
 
-  @ApiProperty({ example: 'mock' })
-  @IsString()
-  @MinLength(1)
-  providerId!: string;
-
-  @ApiProperty({ example: 'echo' })
-  @IsString()
-  @MinLength(1)
-  @MaxLength(128)
-  providerModel!: string;
-
   @ApiPropertyOptional()
   @IsOptional()
   @IsInt()
@@ -105,17 +94,36 @@ export class CreateModelDto {
   enabled?: boolean;
 }
 
+export class CreateRouteDto {
+  @ApiProperty({ example: 'mock' })
+  @IsString()
+  @MinLength(1)
+  providerId!: string;
+
+  @ApiProperty({ example: 'echo' })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(128)
+  providerModel!: string;
+
+  @ApiPropertyOptional({ default: 100, description: 'Lower value is tried first' })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(10_000)
+  priority?: number;
+
+  @ApiPropertyOptional({ default: true })
+  @IsOptional()
+  @IsBoolean()
+  enabled?: boolean;
+}
+
 export class UpdateModelDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsBoolean()
   enabled?: boolean;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  @MaxLength(128)
-  providerModel?: string;
 
   @ApiPropertyOptional()
   @IsOptional()

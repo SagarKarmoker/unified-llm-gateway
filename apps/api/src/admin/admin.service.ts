@@ -5,6 +5,7 @@ import type {
   AdjustmentDto,
   CreateModelDto,
   CreatePricingRuleDto,
+  CreateRouteDto,
   UpdateModelDto,
   UpdateProviderDto,
   UpsertProviderDto,
@@ -76,40 +77,81 @@ export class AdminService {
 
   async listModels() {
     const result = await this.db.pool.query(
-      `SELECT id, provider_id, provider_model, enabled, context_window, created_at, updated_at
-         FROM models ORDER BY provider_id, id`,
+      `SELECT m.id, m.enabled, m.context_window, m.created_at, m.updated_at,
+              COALESCE(
+                json_agg(
+                  json_build_object(
+                    'providerId', r.provider_id,
+                    'providerModel', r.provider_model,
+                    'priority', r.priority,
+                    'enabled', r.enabled
+                  ) ORDER BY r.priority, r.provider_id
+                ) FILTER (WHERE r.alias IS NOT NULL),
+                '[]'::json
+              ) AS routes
+         FROM models m
+         LEFT JOIN model_routes r ON r.alias = m.id
+        GROUP BY m.id
+        ORDER BY m.id`,
     );
     return { data: result.rows.map(mapModel) };
   }
 
   async createModel(dto: CreateModelDto) {
-    const provider = await this.db.pool.query(`SELECT 1 FROM providers WHERE id = $1`, [dto.providerId]);
-    if (provider.rows.length === 0) {
-      throw new GatewayError('invalid_request', 'Unknown provider', { providerId: dto.providerId });
-    }
     const result = await this.db.pool.query(
-      `INSERT INTO models (id, provider_id, provider_model, context_window, enabled)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO models (id, context_window, enabled)
+       VALUES ($1, $2, $3)
        ON CONFLICT (id) DO NOTHING
-       RETURNING id, provider_id, provider_model, enabled, context_window, created_at, updated_at`,
-      [dto.id, dto.providerId, dto.providerModel, dto.contextWindow ?? null, dto.enabled ?? true],
+       RETURNING id, enabled, context_window, created_at, updated_at`,
+      [dto.id, dto.contextWindow ?? null, dto.enabled ?? true],
     );
     if (result.rows.length === 0) {
       throw new GatewayError('invalid_request', 'Model already exists', { id: dto.id });
     }
-    return mapModel(result.rows[0]);
+    return { ...mapModel(result.rows[0]), routes: [] };
+  }
+
+  async addRoute(alias: string, dto: CreateRouteDto) {
+    const [model, provider] = await Promise.all([
+      this.db.pool.query(`SELECT 1 FROM models WHERE id = $1`, [alias]),
+      this.db.pool.query(`SELECT 1 FROM providers WHERE id = $1`, [dto.providerId]),
+    ]);
+    if (model.rows.length === 0) throw new GatewayError('invalid_request', 'Unknown model', { alias });
+    if (provider.rows.length === 0) {
+      throw new GatewayError('invalid_request', 'Unknown provider', { providerId: dto.providerId });
+    }
+    const result = await this.db.pool.query(
+      `INSERT INTO model_routes (alias, provider_id, provider_model, priority, enabled)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (alias, provider_id) DO UPDATE
+         SET provider_model = EXCLUDED.provider_model,
+             priority = EXCLUDED.priority,
+             enabled = EXCLUDED.enabled
+       RETURNING alias, provider_id, provider_model, priority, enabled`,
+      [alias, dto.providerId, dto.providerModel, dto.priority ?? 100, dto.enabled ?? true],
+    );
+    return mapRoute(result.rows[0]);
+  }
+
+  async removeRoute(alias: string, providerId: string): Promise<void> {
+    const result = await this.db.pool.query(
+      `DELETE FROM model_routes WHERE alias = $1 AND provider_id = $2`,
+      [alias, providerId],
+    );
+    if ((result.rowCount ?? 0) === 0) {
+      throw new GatewayError('invalid_request', 'Route not found');
+    }
   }
 
   async updateModel(id: string, dto: UpdateModelDto) {
     const result = await this.db.pool.query(
       `UPDATE models
           SET enabled = COALESCE($2, enabled),
-              provider_model = COALESCE($3, provider_model),
-              context_window = COALESCE($4, context_window),
+              context_window = COALESCE($3, context_window),
               updated_at = now()
         WHERE id = $1
-        RETURNING id, provider_id, provider_model, enabled, context_window, created_at, updated_at`,
-      [id, dto.enabled ?? null, dto.providerModel ?? null, dto.contextWindow ?? null],
+        RETURNING id, enabled, context_window, created_at, updated_at`,
+      [id, dto.enabled ?? null, dto.contextWindow ?? null],
     );
     if (result.rows.length === 0) throw new GatewayError('invalid_request', 'Model not found');
     return mapModel(result.rows[0]);
@@ -255,12 +297,21 @@ function mapProvider(row: any) {
 function mapModel(row: any) {
   return {
     id: row.id,
-    providerId: row.provider_id,
-    providerModel: row.provider_model,
     enabled: row.enabled,
     contextWindow: row.context_window,
+    routes: row.routes ?? undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+  };
+}
+
+function mapRoute(row: any) {
+  return {
+    alias: row.alias,
+    providerId: row.provider_id,
+    providerModel: row.provider_model,
+    priority: row.priority,
+    enabled: row.enabled,
   };
 }
 

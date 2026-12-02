@@ -9,6 +9,7 @@ import {
   jsonb,
   numeric,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -187,20 +188,35 @@ export const providers = pgTable(
   (table) => [index('providers_enabled_priority_idx').on(table.enabled, table.priority)],
 );
 
-export const models = pgTable(
-  'models',
+/** Public alias metadata. Provider bindings live in `model_routes` (many per alias). */
+export const models = pgTable('models', {
+  id: text('id').primaryKey(),
+  enabled: boolean('enabled').notNull().default(true),
+  contextWindow: integer('context_window'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** One alias can be served by several providers; lower priority value wins first. */
+export const modelRoutes = pgTable(
+  'model_routes',
   {
-    id: text('id').primaryKey(),
+    alias: text('alias')
+      .notNull()
+      .references(() => models.id, { onDelete: 'cascade' }),
     providerId: text('provider_id')
       .notNull()
       .references(() => providers.id, { onDelete: 'cascade' }),
     providerModel: text('provider_model').notNull(),
+    priority: integer('priority').notNull().default(100),
     enabled: boolean('enabled').notNull().default(true),
-    contextWindow: integer('context_window'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index('models_provider_idx').on(table.providerId)],
+  (table) => [
+    primaryKey({ columns: [table.alias, table.providerId] }),
+    index('model_routes_provider_idx').on(table.providerId),
+    index('model_routes_alias_priority_idx').on(table.alias, table.priority),
+  ],
 );
 
 export const pricingRules = pgTable(

@@ -16,6 +16,7 @@ pnpm install
 cp .env.example .env          # dev placeholders, no real secrets
 pnpm compose:up               # postgres :54320, redis :63790
 pnpm db:migrate               # apply packages/db/drizzle migrations
+pnpm catalog:seed             # mock provider + mock/echo alias (routing comes from the DB)
 pnpm test                     # unit + Postgres contract tests
 pnpm typecheck
 pnpm dev                      # api on :3000, swagger at /docs
@@ -81,7 +82,7 @@ rate limits are admin-editable at `/admin/settings`; per-model pricing is append
 | ops | `GET /healthz`, `GET /readyz`, `GET /metrics` | none (`/metrics` should be network-restricted) |
 | identity | `/api/auth/*` (sign-up, sign-in, get-session, sign-out) | Better Auth |
 | console | `GET /console/me`, `GET/POST /console/keys`, `DELETE /console/keys/:id`, `GET /console/usage` | session cookie |
-| admin | `GET/PUT /admin/settings`, `GET /admin/overview`, provider/model CRUD, `GET /admin/models/:id/pricing`, `POST /admin/pricing`, `GET /admin/users/:id/ledger`, `POST /admin/users/:id/adjustments`, `POST /admin/holds/reap`, `GET /admin/reconciliation` | session cookie + `admin` role |
+| admin | `GET/PUT /admin/settings`, `POST /admin/registry/reload`, `GET /admin/overview`, provider/model CRUD, `POST /admin/models/:id/routes`, `DELETE /admin/models/:id/routes/:providerId`, `GET /admin/models/:id/pricing`, `POST /admin/pricing`, `GET /admin/users/:id/ledger`, `POST /admin/users/:id/adjustments`, `POST /admin/holds/reap`, `GET /admin/reconciliation` | session cookie + `admin` role |
 | payments | `POST /payments/intents`, `POST /payments/nowpayments/ipn` (raw body, HMAC-SHA512) | session / provider signature |
 | public | `GET /v1/models`, `GET /v1/credits/balance` | bearer API key + scope |
 | public | `POST /v1/chat/completions` (`stream=false` JSON, `stream=true` SSE, billed per token) | bearer API key + `chat` scope |
