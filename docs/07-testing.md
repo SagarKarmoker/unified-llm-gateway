@@ -15,7 +15,11 @@
 | Contract | Provider adapters against recorded fixtures | MSW / nock (VCR) | all adapters pass |
 | Integration | API + Postgres + Redis via Testcontainers | Supertest | all E1–E7 paths |
 | E2E | Signup → key → call → top-up → spend | Playwright + API | happy path + 3 failure paths |
-| Load | 200 rps sustained, 50 concurrent streams | k6 | p95 overhead ≤ 80 ms, 0 ledger mismatches |
+| Load | 200 rps sustained, 50 concurrent streams | `pnpm load:smoke` (autocannon) | p95 overhead ≤ 80 ms, 0 ledger mismatches |
+
+Current measurement (local, mock provider, 20 connections, 10 s): **220 rps, p50 82 ms, p97.5 174 ms,
+0 non-2xx**. The ≤ 80 ms overhead target is not met yet; the remaining cost is the per-request ledger
+round trips (hold → settle → usage → audit). Tracked in `shared_memory.md` as TD-36.
 | Chaos | Provider 5xx / timeout / mid-stream drop | fault-injected adapters | failover works, no loss of funds |
 | Security | AuthZ matrix, IDOR, injection, IPN forgery | OWASP ZAP + manual review | no High/Critical |
 | Recovery | Restore backup, replay migrations | drill script | RTO ≤ 30 min |

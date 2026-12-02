@@ -66,6 +66,9 @@ pnpm pay:check
 
 # full end-to-end check
 ./scripts/smoke.sh
+
+# load smoke on the billed chat path (raises limits for the run, then restores them)
+pnpm load:smoke
 ```
 
 The console needs the api running; Vite proxies same-origin paths so cookies stay first-party.

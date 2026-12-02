@@ -27,20 +27,22 @@
     "dev:worker": "pnpm --filter @gateway/worker dev",
     "catalog:seed": "tsx scripts/seed-catalog.ts",
     "dev:web": "pnpm --filter @gateway/web dev",
-    "build": "pnpm --filter @gateway/web build"
+    "build": "pnpm --filter @gateway/web build",
+    "load:smoke": "node scripts/load.mjs"
   },
   "devDependencies": {
     "@gateway/contracts": "workspace:*",
     "@gateway/ledger": "workspace:*",
+    "@swc-node/register": "^1.10.9",
+    "@swc/core": "^1.10.1",
     "@types/node": "^22.10.2",
     "@types/pg": "^8.11.10",
     "@vitest/coverage-v8": "^2.1.9",
+    "autocannon": "^8.0.0",
     "dotenv": "^16.4.5",
     "pg": "^8.23.1",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
-    "vitest": "^2.1.8",
-    "@swc-node/register": "^1.10.9",
-    "@swc/core": "^1.10.1"
+    "vitest": "^2.1.8"
   }
 }

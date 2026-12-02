@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   displayPrefix,
   generateApiKey,
@@ -43,8 +43,25 @@ const SELECT_COLUMNS =
  * API key lifecycle. Only hashes are stored; the plaintext exists in the response
  * of `issue` and nowhere else.
  */
+interface CacheEntry {
+  readonly value: VerifiedApiKey;
+  readonly expiresAt: number;
+}
+
 export class ApiKeyService {
-  constructor(private readonly db: SqlClient) {}
+  /**
+   * scrypt verification is intentionally slow (~50-100 ms). Verifying on every request would
+   * dominate gateway latency, so a successful verification is cached briefly against a SHA-256
+   * of the presented secret. Only the hash is kept in memory, never the secret.
+   */
+  private readonly cache = new Map<string, CacheEntry>();
+
+  constructor(
+    private readonly db: SqlClient,
+    private readonly cacheTtlMs = 60_000,
+    private readonly maxCacheEntries = 5_000,
+    private readonly now: () => number = Date.now,
+  ) {}
 
   async issue(input: {
     userId: string;
@@ -79,11 +96,20 @@ export class ApiKeyService {
         WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL`,
       [keyId, userId],
     );
-    return (result.rowCount ?? 0) > 0;
+    const revoked = (result.rowCount ?? 0) > 0;
+    // Revocation is rare; clearing the whole cache is simpler and safer than mapping id → secret.
+    if (revoked) this.cache.clear();
+    return revoked;
   }
 
   async verify(secret: string): Promise<VerifiedApiKey | null> {
     if (!looksLikeApiKey(secret)) return null;
+
+    const cacheKey = createHash('sha256').update(secret).digest('hex');
+    const cached = this.cache.get(cacheKey);
+    if (cached && cached.expiresAt > this.now()) return cached.value;
+    if (cached) this.cache.delete(cacheKey);
+
     const prefix = displayPrefix(secret);
 
     const result = await this.db.query(
@@ -99,7 +125,10 @@ export class ApiKeyService {
       .query(`UPDATE api_keys SET last_used_at = now() WHERE id = $1`, [row.id])
       .catch(() => undefined);
 
-    return { id: row.id, userId: row.user_id, scopes: row.scopes };
+    const value: VerifiedApiKey = { id: row.id, userId: row.user_id, scopes: row.scopes };
+    if (this.cache.size >= this.maxCacheEntries) this.cache.clear();
+    this.cache.set(cacheKey, { value, expiresAt: this.now() + this.cacheTtlMs });
+    return value;
   }
 
   private map(row: any): ApiKeyRecord {

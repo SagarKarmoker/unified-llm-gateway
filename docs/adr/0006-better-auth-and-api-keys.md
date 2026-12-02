@@ -35,3 +35,7 @@ Option 2.
 - Admin bootstrap in v1 is a deliberate manual SQL step (no self-service escalation) until an admin
   seed script exists.
 - Key rotation is issue-then-revoke; overlap is allowed by design.
+- A successful key verification is cached for 60 s against a SHA-256 of the presented secret: scrypt
+  is deliberately slow (~50-100 ms) and dominated request latency under load (measured: p50
+  145 ms → 82 ms, 131 → 220 rps at 20 connections). Revocation clears the cache. `lastUsedAt` only
+  updates on a cache miss, so it can lag by up to a minute.
