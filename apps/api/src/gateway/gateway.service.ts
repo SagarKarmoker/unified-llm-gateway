@@ -108,7 +108,6 @@ export class GatewayService {
   ) {}
 
   async complete(input: CompleteInput): Promise<CompletionResult> {
-    await this.assertNotReplayed(input.requestId);
     const candidates = this.candidatesFor(input.request.model);
     await this.assertPricing(candidates, input.request.model);
     const hold = await this.acquireHold(input, await this.estimatePrice(input.request, candidates[0]!));
@@ -138,7 +137,6 @@ export class GatewayService {
    * a model that cannot embed never reserves credit.
    */
   async embed(input: EmbedInput): Promise<EmbeddingResult> {
-    await this.assertNotReplayed(input.requestId);
     const candidates = this.candidatesFor(input.request.model).filter(hasEmbeddings);
     if (candidates.length === 0) {
       throw new GatewayError(
@@ -187,7 +185,6 @@ export class GatewayService {
     input: CompleteInput,
     onChunk: (chunk: NormalizedChunk) => void,
   ): Promise<CompletionResult> {
-    await this.assertNotReplayed(input.requestId);
     const candidates = this.candidatesFor(input.request.model);
     await this.assertPricing(candidates, input.request.model);
     const hold = await this.acquireHold(input, await this.estimatePrice(input.request, candidates[0]!));
@@ -298,11 +295,19 @@ export class GatewayService {
     holdAmount: bigint,
   ) {
     try {
-      return await this.ledger.hold({
+      const hold = await this.ledger.hold({
         userId: input.userId,
         amountMicro: holdAmount,
         ref: input.requestId,
       });
+      // The hold row is unique per (user, ref): a settled one means this request id already ran,
+      // which replaces a separate usage_records pre-select on every request.
+      if (hold.status === 'settled') {
+        throw new GatewayError('invalid_request', 'Duplicate request id', {
+          requestId: input.requestId,
+        });
+      }
+      return hold;
     } catch (error) {
       if (error instanceof InsufficientFundsError) {
         throw new GatewayError('insufficient_credits', 'Insufficient credit balance', {
@@ -443,16 +448,6 @@ export class GatewayService {
       : fallback(usage);
     const marginBps = this.pricing ? await this.pricing.marginBps(modelId) : this.marginBps;
     return { costMicro, marginBps };
-  }
-
-  private async assertNotReplayed(requestId: string): Promise<void> {
-    const existing = await this.db.pool.query(
-      `SELECT 1 FROM usage_records WHERE request_id = $1`,
-      [requestId],
-    );
-    if (existing.rows.length > 0) {
-      throw new GatewayError('invalid_request', 'Duplicate request id', { requestId });
-    }
   }
 
   private async estimatePrice(

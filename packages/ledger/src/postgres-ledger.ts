@@ -173,16 +173,11 @@ export class PostgresLedger implements LedgerPort {
     if (input.amountMicro <= 0n) throw new InvalidAmountError('hold amount must be positive');
 
     return this.tx(async (client) => {
-      // One statement both ensures the row exists and locks it for the balance check.
-      // The no-op UPDATE exists only to take the row lock and return the current balance.
-      const account = await client.query(
-        `INSERT INTO ledger_accounts (user_id)
-         VALUES ($1)
-         ON CONFLICT (user_id) DO UPDATE SET updated_at = ledger_accounts.updated_at
-         RETURNING available_micro`,
+      // Ensure the account row exists so the guarded UPDATE below has a row to lock.
+      await client.query(
+        `INSERT INTO ledger_accounts (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING`,
         [input.userId],
       );
-      const available = toMicro(account.rows[0]?.available_micro ?? '0');
 
       const holdId = `hold_${randomUUID()}`;
       const inserted = await client.query(
@@ -204,23 +199,35 @@ export class PostgresLedger implements LedgerPort {
         return mapHold(existingRow);
       }
 
-      if (available < input.amountMicro) {
-        throw new InsufficientFundsError(input.userId, input.amountMicro, available);
-      }
-
-      await client.query(
-        `UPDATE ledger_accounts
-            SET available_micro = available_micro - $2,
-                reserved_micro = reserved_micro + $2,
-                updated_at = now()
-          WHERE user_id = $1`,
-        [input.userId, input.amountMicro.toString()],
-      );
-      await client.query(
-        `INSERT INTO ledger_entries (user_id, kind, amount_micro, ref)
-         VALUES ($1, 'reserve', $2, $3)`,
+      // Reserve funds and record the movement in one statement. The `available >= amount`
+      // predicate is the overdraft guard; zero rows updated means insufficient funds.
+      const reserved = await client.query(
+        `WITH acc AS (
+           UPDATE ledger_accounts
+              SET available_micro = available_micro - $2,
+                  reserved_micro = reserved_micro + $2,
+                  updated_at = now()
+            WHERE user_id = $1 AND available_micro >= $2
+            RETURNING 1
+         ), entry AS (
+           INSERT INTO ledger_entries (user_id, kind, amount_micro, ref)
+           SELECT $1, 'reserve', $2, $3 FROM acc
+           RETURNING 1
+         )
+         SELECT (SELECT count(*) FROM acc)::int AS updated`,
         [input.userId, input.amountMicro.toString(), row.id],
       );
+      if (Number(reserved.rows[0]?.updated ?? 0) === 0) {
+        const current = await client.query(
+          `SELECT available_micro FROM ledger_accounts WHERE user_id = $1`,
+          [input.userId],
+        );
+        throw new InsufficientFundsError(
+          input.userId,
+          input.amountMicro,
+          toMicro(current.rows[0]?.available_micro ?? '0'),
+        );
+      }
 
       return mapHold(row);
     });
@@ -265,21 +272,18 @@ export class PostgresLedger implements LedgerPort {
         [row.user_id, reserved.toString(), released.toString()],
       );
 
-      // Both movements land in one statement (debit and/or release).
-      const values: string[] = [];
-      const params: string[] = [row.user_id, holdId];
       if (actualMicro > 0n) {
-        values.push(`($1, 'debit', $3, $2)`);
-        params.push(actualMicro.toString());
+        await client.query(
+          `INSERT INTO ledger_entries (user_id, kind, amount_micro, ref)
+           VALUES ($1, 'debit', $2, $3)`,
+          [row.user_id, actualMicro.toString(), holdId],
+        );
       }
       if (released > 0n) {
-        values.push(`($1, 'release', $${params.length + 1}, $2)`);
-        params.push(released.toString());
-      }
-      if (values.length > 0) {
         await client.query(
-          `INSERT INTO ledger_entries (user_id, kind, amount_micro, ref) VALUES ${values.join(', ')}`,
-          params,
+          `INSERT INTO ledger_entries (user_id, kind, amount_micro, ref)
+           VALUES ($1, 'release', $2, $3)`,
+          [row.user_id, released.toString(), holdId],
         );
       }
 
@@ -327,17 +331,30 @@ export class PostgresLedger implements LedgerPort {
   }
 
   private async tx<T>(fn: (client: SqlClient) => Promise<T>): Promise<T> {
-    const client = await this.pool.connect();
-    try {
-      await client.query('BEGIN');
-      const result = await fn(client);
-      await client.query('COMMIT');
-      return result;
-    } catch (error) {
-      await client.query('ROLLBACK');
-      throw error;
-    } finally {
-      client.release?.();
+    // Concurrent holds/settles can deadlock (40P01) or fail to serialize (40001). Both abort
+    // the whole transaction, so a bounded retry is safe and removes spurious 500s.
+    const attempts = 3;
+    for (let attempt = 1; ; attempt += 1) {
+      const client = await this.pool.connect();
+      try {
+        await client.query('BEGIN');
+        const result = await fn(client);
+        await client.query('COMMIT');
+        return result;
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => undefined);
+        const code = (error as { code?: string }).code;
+        const retryable = code === '40P01' || code === '40001';
+        if (retryable && attempt < attempts) {
+          client.release?.();
+          await new Promise((resolve) => setTimeout(resolve, 5 * attempt + Math.random() * 5));
+          continue;
+        }
+        throw error;
+      } finally {
+        // A retried attempt has already released; release is idempotent in `pg`.
+        client.release?.();
+      }
     }
   }
 }
