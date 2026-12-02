@@ -35,15 +35,17 @@ evidence.
 
 | Field | Value |
 |---|---|
-| Milestone | M0–M4 core complete: live production payments, worker, DB routing, console, **deployable image verified** |
+| Milestone | M0 100% · M1 100% · M2 ~85% (load NFR unmet) · M3 ~80% (real paid IPN pending) · M4 ~85% (console polish left) · launch hardening ~25% |
 | Sprint | 1–4 core complete; live production payments; worker; DB-driven routing; **console shell shipped** |
 | Branch | `main` (trunk-based, PR per lane) |
 | Verified at | 2026-12-02, see §8 |
-| Billable traffic capable | **Yes, internally incl. top-ups** (mock payments); live NowPayments needs D11/D3 before public |
-| Environment | local: compose postgres :54320, redis :63790, api :3000, `PAYMENTS_PROVIDER=mock`; prod: single 4 GB VM compose (ADR-0007) |
+| Billable traffic capable | **Yes** — chat/streaming debit the ledger, live NowPayments invoices create, public IPN verified; one real paid IPN still unproven |
+| Environment | local: postgres :54320, redis :63790, api :3000, `PAYMENTS_PROVIDER=nowpayments` + `ALLOW_LIVE_PAYMENTS=true`; prod: single 4 GB VM compose (ADR-0007), image verified |
 
-**Honest state:** identity, tenancy and money storage are real and tested against Postgres. The
-gateway cannot serve a completion yet, so there is nothing to charge for. That is Sprint 2.
+**Honest state:** the full path works end to end — signup → key → billed chat (JSON + SSE) →
+crypto top-up → admin adjustments → reconciliation → deployable container. What is missing is
+launch hardening: one real paid IPN, named public ingress, console polish, per-IP limits, tracing,
+and meeting the 80 ms overhead NFR (currently p97.5 174 ms locally).
 
 ---
 
@@ -237,14 +239,16 @@ integrator.
 | S3-4 | Admin bootstrap + `AdminGuard` | `done` | smoke: 403 then 200 |
 | S3-5 | Hold reaper | `done` | 2 tests + admin endpoint |
 
-### Sprint 4
-| ID | Item |
-|---|---|
-| S4-1 | Console UI shell (user + admin), reference notes from openrouter.ai via `rea` |
-| S4-2 | Usage analytics charts + export |
-| S4-3 | Second live provider adapter (real pricing, tokenizer differences) |
-| S4-4 | Embeddings endpoint |
-| S4-5 | Load + chaos suites promoted from tests to CI gates |
+### Sprint 5+ (remaining v1 scope)
+| ID | Item | Status |
+|---|---|---|
+| S5-1 | Console polish: model browser, provider health, openrouter.ai design pass via `rea` | `todo` |
+| S5-2 | Second live provider with real pricing rules + tokenizer differences | `todo` |
+| S5-3 | Embeddings endpoint | `todo` |
+| S5-4 | Load/chaos promoted to CI gates; meet the ≤80 ms overhead NFR (TD-36) | `todo` |
+| S5-5 | Named Cloudflare tunnel + DNS, TLS reverse proxy, VM go-live checklist | `blocked` (domain) |
+| S5-6 | One real paid IPN validation (production invoice `5994534438`) | `blocked` (payment) |
+| S5-7 | SDK types generated from the contract (TD-18) | `todo` |
 
 ### Later / not v1
 Cards/Stripe, postpaid credit lines, orgs/teams, BYOK, fine-tuning, batch API, on-prem.
@@ -258,9 +262,9 @@ Cards/Stripe, postpaid credit lines, orgs/teams, BYOK, fine-tuning, batch API, o
 | TD-35 | Prod image contains devDependencies (vitest, vite, web) because install is unfiltered | filter the install or add a build stage |
 | TD-36 | p97.5 174 ms locally vs the ≤80 ms overhead NFR; cost is 4 ledger/DB round trips per request | batch settle+usage+audit, tune pool, then re-run `load:smoke` |
 | TD-37 | `lastUsedAt` only updates on a key-cache miss (up to 60 s stale) | acceptable; revisit with async touch |
-| TD-3 | No compose `api` service | acceptable until build exists |
+| ~~TD-3~~ | ~~no compose api service~~ | resolved: prod compose builds/runs api + worker |
 | TD-4 | `seed:credit` is non-idempotent by design | replaced by real top-ups in S3-1 |
-| TD-5 | Admin role has no self-service path | S3-4 |
+| ~~TD-5~~ | ~~admin bootstrap missing~~ | resolved: `pnpm admin:grant` + `AdminGuard` |
 | TD-6 | Session guard returns `invalid_api_key` for missing session | cosmetic; align when error taxonomy grows |
 | TD-7 | Charge is capped at the hold; under-estimate undercharges | add `LedgerPort.charge()` overage path in S2-C |
 | TD-8 | Rate limiting is per API key only (no per-IP bucket) | add IP bucket before public launch |
@@ -282,11 +286,11 @@ Cards/Stripe, postpaid credit lines, orgs/teams, BYOK, fine-tuning, batch API, o
 | TD-29 | `platform_settings` has no optimistic concurrency check | last write wins, audited; add version column if multi-admin |
 | TD-20 | Admin routes are not rate limited | add before public launch |
 | ~~TD-21~~ | ~~reaper has no cron~~ | resolved by S4-D worker |
-| TD-22 | Pricing rules are stored but billing still uses the adapter cost estimate | S4 provider adapter work |
-| TD-23 | `NowPaymentsProvider.createInvoice` is unexercised against sandbox | D11 |
+| TD-22 | Pricing rules drive billing, but the mock adapter still estimates its own cost (fallback) | real adapters require a rule (enforced) |
+| ~~TD-23~~ | ~~invoice unexercised~~ | resolved: live production invoice created (unpaid) |
 | TD-24 | No refund/exchange-rate handling for crypto amounts | D3 + Sprint 4 |
 | TD-25 | IPN endpoint has no rate limit or IP allowlist | before public launch |
-| TD-26 | Expired intents are swept by report only, not closed automatically | reconcile job hardening |
+| ~~TD-26~~ | ~~intents not auto-expired~~ | resolved: `payments.expire` worker task |
 | ~~TD-27~~ | ~~reconciliation unscheduled~~ | resolved by S4-D worker |
 | ~~TD-32~~ | ~~pending intents never expire~~ | resolved by `payments.expire` worker task |
 | TD-34 | `ProviderReconciliation` reports 404s for events whose payment id the provider never issued (test/synthetic rows) | keep prod events clean; alert on repeated lookup errors |
