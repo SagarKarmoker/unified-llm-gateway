@@ -53,8 +53,9 @@ pnpm seed:credit <user-id> 12.5
 | identity | `/api/auth/*` (sign-up, sign-in, get-session, sign-out) | Better Auth |
 | console | `GET /console/me`, `GET/POST /console/keys`, `DELETE /console/keys/:id`, `GET /console/usage` | session cookie |
 | public | `GET /v1/models`, `GET /v1/credits/balance` | bearer API key + scope |
+| public | `POST /v1/chat/completions` (non-streaming, billed per token) | bearer API key + `chat` scope |
 
-Chat completions, streaming, metering-on-request and payments land in later sprints — the board in
+Streaming, provider failover, rate limiting and payments land in later sprints — the board in
 [`shared_memory.md`](./shared_memory.md) is authoritative.
 
 ## Layout

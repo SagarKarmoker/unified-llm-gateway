@@ -23,6 +23,7 @@ export const EnvSchema = z.object({
   TRUSTED_ORIGINS: z.string().default('http://localhost:5173'),
 
   GATEWAY_MARGIN_BPS: z.coerce.number().int().min(0).max(10_000).default(1000),
+  GATEWAY_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(600_000).default(30_000),
 
   NOWPAYMENTS_API_KEY: optionalString,
   NOWPAYMENTS_IPN_SECRET: optionalString,

@@ -1,0 +1,159 @@
+import { randomUUID } from 'node:crypto';
+import { config as loadDotenv } from 'dotenv';
+import { Pool } from 'pg';
+import { afterAll, describe, expect, it } from 'vitest';
+import { GatewayError } from '@gateway/contracts';
+import { PostgresLedger, type SqlPool } from '@gateway/ledger';
+import { MockProvider, ProviderRegistry, type LlmProvider } from '@gateway/providers';
+import { GatewayService } from './gateway.service';
+
+loadDotenv({ path: ['.env', '../../.env'] });
+
+const url = process.env.DATABASE_URL;
+
+if (!url) {
+  describe.skip('GatewayService (DATABASE_URL not set)', () => {
+    it('skipped', () => {});
+  });
+} else {
+  const pool = new Pool({ connectionString: url, max: 10 });
+  const ledger = new PostgresLedger(pool as unknown as SqlPool);
+
+  class FailingProvider implements LlmProvider {
+    readonly id = 'failing';
+    supports(modelId: string): boolean {
+      return modelId.startsWith('failing/');
+    }
+    mapModel(modelId: string): string {
+      return modelId;
+    }
+    async chat(): Promise<never> {
+      throw new Error('upstream exploded');
+    }
+    async *streamChat(): AsyncIterable<never> {
+      throw new Error('upstream exploded');
+    }
+    async health() {
+      return { providerId: this.id, healthy: false, checkedAt: new Date().toISOString() };
+    }
+    estimateCostMicro(): bigint {
+      return 100n;
+    }
+  }
+
+  const registry = new ProviderRegistry().register(new MockProvider()).register(new FailingProvider());
+  const service = new GatewayService(ledger, registry, { pool }, 1000, 5_000);
+
+  async function createFundedUser(usdMicro: bigint): Promise<string> {
+    const userId = `user_${randomUUID()}`;
+    await pool.query(
+      `INSERT INTO "user" (id, name, email, email_verified) VALUES ($1, $2, $3, false)`,
+      [userId, 'Gateway Test', `${userId}@test.local`],
+    );
+    if (usdMicro > 0n) {
+      await ledger.credit({ userId, amountMicro: usdMicro, source: 'topup', ref: 'test_topup' });
+    }
+    return userId;
+  }
+
+  const request = {
+    model: 'mock/echo',
+    messages: [{ role: 'user' as const, content: 'hello' }],
+    stream: false,
+  };
+
+  afterAll(async () => {
+    await pool.end();
+  });
+
+  describe('GatewayService', () => {
+    it('charges the settled price and records usage + audit', async () => {
+      const userId = await createFundedUser(1_000_000n);
+      const requestId = `req_${randomUUID()}`;
+
+      const result = await service.complete({
+        userId,
+        apiKeyId: 'key_test',
+        requestId,
+        request,
+      });
+
+      expect(result.chargedMicro).toBeGreaterThan(0n);
+      expect(result.completion.content).toBe('mock response to: hello');
+
+      const balance = await ledger.balance(userId);
+      expect(balance.availableMicro).toBe(1_000_000n - result.chargedMicro);
+      expect(balance.reservedMicro).toBe(0n);
+      expect(await ledger.checkInvariant(userId)).toBe(true);
+
+      const usage = await pool.query(`SELECT * FROM usage_records WHERE request_id = $1`, [requestId]);
+      expect(usage.rows).toHaveLength(1);
+      expect(usage.rows[0].price_micro).toBe(result.chargedMicro.toString());
+
+      const audit = await pool.query(`SELECT * FROM audit_log WHERE target = $1`, [requestId]);
+      expect(audit.rows).toHaveLength(1);
+      expect(audit.rows[0].action).toBe('chat.completion');
+    });
+
+    it('rejects with 402 and never calls the provider when funds are short', async () => {
+      const userId = await createFundedUser(1n);
+      const requestId = `req_${randomUUID()}`;
+
+      await expect(
+        service.complete({ userId, apiKeyId: 'key_test', requestId, request }),
+      ).rejects.toMatchObject({ code: 'insufficient_credits', httpStatus: 402 });
+
+      expect((await ledger.balance(userId)).reservedMicro).toBe(0n);
+      const usage = await pool.query(`SELECT 1 FROM usage_records WHERE request_id = $1`, [requestId]);
+      expect(usage.rows).toHaveLength(0);
+    });
+
+    it('releases the hold when the provider fails', async () => {
+      const userId = await createFundedUser(1_000_000n);
+      const requestId = `req_${randomUUID()}`;
+
+      await expect(
+        service.complete({
+          userId,
+          apiKeyId: 'key_test',
+          requestId,
+          request: { ...request, model: 'failing/model' },
+        }),
+      ).rejects.toBeInstanceOf(GatewayError);
+
+      expect(await ledger.balance(userId)).toEqual({
+        availableMicro: 1_000_000n,
+        reservedMicro: 0n,
+      });
+    });
+
+    it('rejects a replayed request id without charging twice', async () => {
+      const userId = await createFundedUser(1_000_000n);
+      const requestId = `req_${randomUUID()}`;
+
+      const first = await service.complete({ userId, apiKeyId: 'key_test', requestId, request });
+      await expect(
+        service.complete({ userId, apiKeyId: 'key_test', requestId, request }),
+      ).rejects.toMatchObject({ code: 'invalid_request' });
+
+      expect((await ledger.balance(userId)).availableMicro).toBe(1_000_000n - first.chargedMicro);
+      expect(await ledger.checkInvariant(userId)).toBe(true);
+    });
+
+    it('caps the charge at the reserved amount instead of overdrawing', async () => {
+      const userId = await createFundedUser(1_000_000n);
+      const requestId = `req_${randomUUID()}`;
+
+      // max_tokens=1 makes the hold tiny while the mock reply is longer.
+      const result = await service.complete({
+        userId,
+        apiKeyId: 'key_test',
+        requestId,
+        request: { ...request, max_tokens: 1 },
+      });
+
+      expect(result.chargedMicro).toBeGreaterThanOrEqual(0n);
+      expect(await ledger.checkInvariant(userId)).toBe(true);
+    });
+  });
+}

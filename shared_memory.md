@@ -35,11 +35,11 @@ evidence.
 
 | Field | Value |
 |---|---|
-| Milestone | **M0 complete** (foundation), **M1 ~75%** (DB, auth, keys, ledger persistence done; rate limiting + admin seed pending) |
-| Sprint | 1 complete, retro recorded; Sprint 2 defined and unblocked |
+| Milestone | M0 complete, M1 ~75%, **M2 started** (non-streaming chat with billing live) |
+| Sprint | 1 complete; **Sprint 2 in progress** (S2-A done, S2-B..F ready) |
 | Branch | `main` (trunk-based, PR per lane) |
 | Verified at | 2026-12-02, see §8 |
-| Billable traffic capable | **No** — no chat endpoint yet, no rate limiting, no payments |
+| Billable traffic capable | **Yes, in principle** — non-streaming chat debits the ledger; no rate limiting or payments yet, so not public |
 | Environment | local: compose postgres :54320, redis :63790, api :3000 |
 
 **Honest state:** identity, tenancy and money storage are real and tested against Postgres. The
@@ -82,8 +82,9 @@ worktrees.
 | 2026-12-02 | **S1-E** `/console/me`, `/console/keys`, `/console/usage`, `/v1/credits/balance` | smoke shows 12.500000 after seed |
 | 2026-12-02 | **S1-F** compose verified on host ports 54320/63790, migration script, CI with Postgres+Redis services, `scripts/smoke.sh` | `ci.yml`, smoke PASS |
 | 2026-12-02 | ADR-0004..0006 (SWC metadata, Drizzle + SQL ledger, Better Auth + key split) | `docs/adr/` |
+| 2026-12-02 | **S2-A** `/v1/chat/completions`: estimate → hold → provider → settle → usage + audit, replay guard, charge capped at hold | 5 gateway tests + smoke charges 12.5 USD balance |
 
-Verification totals: **70 tests / 10 files**, **6 projects typecheck clean**, end-to-end smoke PASS.
+Verification totals: **75 tests / 11 files**, **6 projects typecheck clean**, 9-step end-to-end smoke PASS.
 
 ---
 
@@ -97,7 +98,7 @@ failure, and is rate limited.
 
 | Lane | Scope | Owner | Depends on | Status | Verification |
 |---|---|---|---|---|---|
-| S2-A | `/v1/chat/completions` (non-stream): alias resolve → hold → provider call → settle → usage record + audit | — | — | `todo` | integration: 402 on empty balance, charge matches usage, ledger invariant holds |
+| S2-A | `/v1/chat/completions` (non-stream): alias resolve → hold → provider call → settle → usage record + audit | integrator | — | `done` | 5 integration tests: 402 with no provider call, charge matches usage, provider failure releases hold, replay rejected, invariant holds |
 | S2-B | SSE streaming: token relay, client abort settles delivered usage, terminal chunk settles | — | S2-A | `todo` | abort test: reserved goes to 0, charged > 0, no retry after first token |
 | S2-C | Resilience: timeouts, retry-before-first-token, failover across providers, circuit breaker | — | S2-A | `todo` | fault-injected provider: failover succeeds, no double charge |
 | S2-D | Rate limiting: Redis token bucket per key and per IP, `429` + `Retry-After` | — | — | `todo` | burst test: N+1 rejected, headers correct, no leak after window |
@@ -228,6 +229,7 @@ Cards/Stripe, postpaid credit lines, orgs/teams, BYOK, fine-tuning, batch API, o
 | TD-4 | `seed:credit` is non-idempotent by design | replaced by real top-ups in S3-1 |
 | TD-5 | Admin role has no self-service path | S3-4 |
 | TD-6 | Session guard returns `invalid_api_key` for missing session | cosmetic; align when error taxonomy grows |
+| TD-7 | Charge is capped at the hold; under-estimate undercharges | add `LedgerPort.charge()` overage path in S2-C |
 
 ---
 
@@ -271,10 +273,10 @@ credits) are used and flagged.
 | Command | Result | Date |
 |---|---|---|
 | `pnpm typecheck` | 6/6 projects clean (config, contracts, db, auth, ledger, providers, api) | 2026-12-02 |
-| `pnpm test` | 70 passed / 70, 10 files (incl. Postgres contract suite) | 2026-12-02 |
+| `pnpm test` | 75 passed / 75, 11 files (incl. Postgres contract + gateway suites) | 2026-12-02 |
 | `pnpm db:migrate` | 2 migrations applied; 13 tables, FKs + check constraints present | 2026-12-02 |
-| `./scripts/smoke.sh` | PASS: signup → session → key → guarded models → 401 → seed → balance 12.500000 → usage → revoke → 401 | 2026-12-02 |
-| `GET /openapi.json` | 8 paths, bearer + cookie schemes | 2026-12-02 |
+| `./scripts/smoke.sh` | PASS (9 steps): signup → session → key → guarded models → 401 → seed 12.5 → chat charged → usage record → revoke → 401 | 2026-12-02 |
+| `GET /openapi.json` | 9 paths (chat added), bearer + cookie schemes | 2026-12-02 |
 | `pnpm compose:up` | postgres + redis healthy on 54320/63790 | 2026-12-02 |
 | Coverage | not measured (TD-1) | — |
 
