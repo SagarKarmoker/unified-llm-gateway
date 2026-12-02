@@ -13,7 +13,14 @@ interface Settings {
   marginBps: number;
   rateLimitBurst: number;
   rateLimitPerMinute: number;
+  rateLimitIpBurst: number;
+  rateLimitIpPerMinute: number;
   minTopupMicro: string;
+}
+
+interface Readiness {
+  status: 'ready' | 'degraded';
+  checks: Record<string, boolean | string | number>;
 }
 
 interface Provider {
@@ -48,6 +55,7 @@ export function AdminPage({ onRefreshSession }: { onRefreshSession: () => Promis
   const [providers, setProviders] = useState<Provider[]>([]);
   const [models, setModels] = useState<Model[]>([]);
   const [reconciliation, setReconciliation] = useState<unknown>(null);
+  const [readiness, setReadiness] = useState<Readiness | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -81,6 +89,9 @@ export function AdminPage({ onRefreshSession }: { onRefreshSession: () => Promis
       setSettings(s);
       setProviders(p.data);
       setModels(m.data);
+      api<Readiness>('/readyz')
+        .then(setReadiness)
+        .catch(() => setReadiness(null));
     } catch (cause) {
       setError((cause as { message?: string }).message ?? 'Failed to load admin data');
     }
@@ -233,9 +244,23 @@ export function AdminPage({ onRefreshSession }: { onRefreshSession: () => Promis
           <h2>Admin</h2>
           <p className="muted">Platform settings, provider catalog and reconciliation.</p>
         </div>
-        <button className="ghost" onClick={() => void reloadRegistry()}>
-          Reload routing
-        </button>
+        <div className="inline">
+          {readiness && (
+            <span className={`badge ${readiness.status === 'ready' ? 'badge-good' : 'badge-bad'}`}>
+              {readiness.status}
+            </span>
+          )}
+          {readiness && (
+            <span className="muted small">
+              db {String(readiness.checks.databaseReachable ?? '?')} · redis{' '}
+              {String(readiness.checks.redisReachable ?? '?')} · providers{' '}
+              {String(readiness.checks.providers ?? '?')}
+            </span>
+          )}
+          <button className="ghost" onClick={() => void reloadRegistry()}>
+            Reload routing
+          </button>
+        </div>
       </header>
 
       {error && <div className="error">{error}</div>}
@@ -290,6 +315,28 @@ export function AdminPage({ onRefreshSession }: { onRefreshSession: () => Promis
                 value={settings.rateLimitPerMinute}
                 onChange={(event) =>
                   setSettings({ ...settings, rateLimitPerMinute: Number(event.target.value) })
+                }
+              />
+            </label>
+            <label>
+              IP burst
+              <input
+                type="number"
+                min={1}
+                value={settings.rateLimitIpBurst}
+                onChange={(event) =>
+                  setSettings({ ...settings, rateLimitIpBurst: Number(event.target.value) })
+                }
+              />
+            </label>
+            <label>
+              IP requests / minute
+              <input
+                type="number"
+                min={1}
+                value={settings.rateLimitIpPerMinute}
+                onChange={(event) =>
+                  setSettings({ ...settings, rateLimitIpPerMinute: Number(event.target.value) })
                 }
               />
             </label>
