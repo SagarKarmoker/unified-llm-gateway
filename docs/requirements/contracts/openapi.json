@@ -19,7 +19,7 @@
     "/readyz": {
       "get": {
         "operationId": "HealthController_ready",
-        "summary": "Readiness probe: required dependencies are configured",
+        "summary": "Readiness probe: database reachable and dependencies configured",
         "parameters": [],
         "responses": {
           "200": {
@@ -231,7 +231,16 @@
       "get": {
         "operationId": "MetricsController_render",
         "summary": "Prometheus metrics (restrict at the network layer in production)",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "x-metrics-token",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": ""

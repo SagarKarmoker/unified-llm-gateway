@@ -9,6 +9,11 @@ const optionalString = z.preprocess(
   (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
   z.string().min(1).optional(),
 );
+/** Same empty-is-unset rule with a minimum length, for shared secrets. */
+const optionalSecret = z.preprocess(
+  (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+  z.string().min(16).optional(),
+);
 
 export const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -33,6 +38,12 @@ export const EnvSchema = z.object({
 
   RATE_LIMIT_BURST: z.coerce.number().int().min(1).max(100_000).default(20),
   RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(1).max(1_000_000).default(120),
+  /** Per-client-IP bucket applied to every request before auth. */
+  RATE_LIMIT_IP_BURST: z.coerce.number().int().min(1).max(100_000).default(120),
+  RATE_LIMIT_IP_PER_MINUTE: z.coerce.number().int().min(1).max(1_000_000).default(600),
+
+  /** Optional shared secret for GET /metrics; unset leaves the endpoint open (local only). */
+  METRICS_TOKEN: optionalSecret,
 
   GATEWAY_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(600_000).default(30_000),
 

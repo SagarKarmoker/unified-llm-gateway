@@ -1,7 +1,9 @@
 import { Controller, Get, Inject } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Env } from '@gateway/config';
-import { APP_ENV, PAYMENT_PROVIDER } from './tokens';
+import { APP_ENV, DB_CLIENT, PAYMENT_PROVIDER, PROVIDER_REGISTRY } from './tokens';
+import type { SqlClient } from '@gateway/ledger';
+import type { ProviderRegistryHolder } from './providers/catalog-loader';
 import type { PaymentProviderPort } from '@gateway/payments';
 
 @ApiTags('ops')
@@ -10,6 +12,8 @@ export class HealthController {
   constructor(
     @Inject(APP_ENV) private readonly env: Env,
     @Inject(PAYMENT_PROVIDER) private readonly payments: PaymentProviderPort,
+    @Inject(DB_CLIENT) private readonly db?: { pool: SqlClient },
+    @Inject(PROVIDER_REGISTRY) private readonly registry?: ProviderRegistryHolder,
   ) {}
 
   @Get('healthz')
@@ -19,16 +23,33 @@ export class HealthController {
   }
 
   @Get('readyz')
-  @ApiOperation({ summary: 'Readiness probe: required dependencies are configured' })
-  ready(): { status: 'ready' | 'degraded'; checks: Record<string, boolean | string> } {
+  @ApiOperation({ summary: 'Readiness probe: database reachable and dependencies configured' })
+  async ready(): Promise<{ status: 'ready' | 'degraded'; checks: Record<string, boolean | string | number> }> {
+    const databaseConfigured = this.env.DATABASE_URL.length > 0;
     const checks = {
-      databaseConfigured: this.env.DATABASE_URL.length > 0,
+      databaseConfigured,
+      // Config alone is not readiness: a wedged Postgres must fail the probe.
+      databaseReachable: databaseConfigured ? await this.pingDatabase() : false,
       redisConfigured: this.env.REDIS_URL.length > 0,
       paymentsConfigured: Boolean(this.env.NOWPAYMENTS_API_KEY && this.env.NOWPAYMENTS_IPN_SECRET),
       paymentsEnvironment: this.payments.environment ?? 'mock',
       livePaymentsAllowed: this.env.ALLOW_LIVE_PAYMENTS,
+      providers: this.registry?.list().length ?? 0,
     };
-    const ready = checks.databaseConfigured && checks.redisConfigured;
+    const ready = checks.databaseConfigured && checks.databaseReachable && checks.redisConfigured;
     return { status: ready ? 'ready' : 'degraded', checks };
+  }
+
+  private async pingDatabase(): Promise<boolean> {
+    if (!this.db) return true; // unit construction without a pool: config-only check
+    try {
+      await Promise.race([
+        this.db.pool.query('SELECT 1'),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 1_000).unref()),
+      ]);
+      return true;
+    } catch {
+      return false;
+    }
   }
 }
