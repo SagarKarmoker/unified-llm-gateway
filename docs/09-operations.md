@@ -44,7 +44,9 @@ maintenance work. Jobs never overlap themselves — a tick during a long run is 
 
 - Per-IP: `RATE_LIMIT_IP_BURST` (120) / `RATE_LIMIT_IP_PER_MINUTE` (600), applied **before** body
   parsing and auth, keyed by `cf-connecting-ip` → first `X-Forwarded-For` hop → socket address.
-  Trusting those headers is only safe behind Cloudflare/the reverse proxy (TD-38).
+  Trusting those headers is only safe behind Cloudflare/the reverse proxy (TD-38). In development
+  (`NODE_ENV !== production`) loopback traffic bypasses the IP bucket so smoke/load runs measure the
+  billed path; production never bypasses.
 - Per-key: admin-editable settings, enforced by `RateLimitGuard`.
 - `/metrics` requires `x-metrics-token` when `METRICS_TOKEN` is set; leave it unset only on a
   network-restricted deployment.

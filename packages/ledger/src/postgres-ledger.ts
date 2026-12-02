@@ -173,13 +173,13 @@ export class PostgresLedger implements LedgerPort {
     if (input.amountMicro <= 0n) throw new InvalidAmountError('hold amount must be positive');
 
     return this.tx(async (client) => {
-      // Ensure the account row exists, then lock it for the balance check.
-      await client.query(
-        `INSERT INTO ledger_accounts (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING`,
-        [input.userId],
-      );
+      // One statement both ensures the row exists and locks it for the balance check.
+      // The no-op UPDATE exists only to take the row lock and return the current balance.
       const account = await client.query(
-        `SELECT available_micro FROM ledger_accounts WHERE user_id = $1 FOR UPDATE`,
+        `INSERT INTO ledger_accounts (user_id)
+         VALUES ($1)
+         ON CONFLICT (user_id) DO UPDATE SET updated_at = ledger_accounts.updated_at
+         RETURNING available_micro`,
         [input.userId],
       );
       const available = toMicro(account.rows[0]?.available_micro ?? '0');
@@ -230,13 +230,22 @@ export class PostgresLedger implements LedgerPort {
     if (actualMicro < 0n) throw new InvalidAmountError('settlement amount cannot be negative');
 
     return this.tx(async (client) => {
+      // UPDATE ... RETURNING locks the hold and flips the state in one round trip.
       const found = await client.query(
-        `SELECT ${HOLD_COLUMNS} FROM holds WHERE id = $1 FOR UPDATE`,
+        `UPDATE holds SET status = 'settled', settled_at = now()
+          WHERE id = $1 AND status = 'open'
+          RETURNING ${HOLD_COLUMNS}`,
         [holdId],
       );
-      const row = found.rows[0] as HoldRow | undefined;
-      if (!row) throw new InvalidHoldError(holdId, 'not found');
-      if (row.status !== 'open') throw new InvalidHoldError(holdId, 'already settled');
+      let row = found.rows[0] as HoldRow | undefined;
+      if (!row) {
+        const existing = await client.query(
+          `SELECT status FROM holds WHERE id = $1`,
+          [holdId],
+        );
+        if (existing.rows.length === 0) throw new InvalidHoldError(holdId, 'not found');
+        throw new InvalidHoldError(holdId, 'already settled');
+      }
 
       const reserved = toMicro(row.amount_micro);
       if (actualMicro > reserved) {
@@ -248,10 +257,6 @@ export class PostgresLedger implements LedgerPort {
 
       const released = reserved - actualMicro;
       await client.query(
-        `UPDATE holds SET status = 'settled', settled_at = now() WHERE id = $1`,
-        [holdId],
-      );
-      await client.query(
         `UPDATE ledger_accounts
             SET reserved_micro = reserved_micro - $2,
                 available_micro = available_micro + $3,
@@ -260,18 +265,21 @@ export class PostgresLedger implements LedgerPort {
         [row.user_id, reserved.toString(), released.toString()],
       );
 
+      // Both movements land in one statement (debit and/or release).
+      const values: string[] = [];
+      const params: string[] = [row.user_id, holdId];
       if (actualMicro > 0n) {
-        await client.query(
-          `INSERT INTO ledger_entries (user_id, kind, amount_micro, ref)
-           VALUES ($1, 'debit', $2, $3)`,
-          [row.user_id, actualMicro.toString(), holdId],
-        );
+        values.push(`($1, 'debit', $3, $2)`);
+        params.push(actualMicro.toString());
       }
       if (released > 0n) {
+        values.push(`($1, 'release', $${params.length + 1}, $2)`);
+        params.push(released.toString());
+      }
+      if (values.length > 0) {
         await client.query(
-          `INSERT INTO ledger_entries (user_id, kind, amount_micro, ref)
-           VALUES ($1, 'release', $2, $3)`,
-          [row.user_id, released.toString(), holdId],
+          `INSERT INTO ledger_entries (user_id, kind, amount_micro, ref) VALUES ${values.join(', ')}`,
+          params,
         );
       }
 

@@ -72,11 +72,33 @@ export function clientIpKey(
  * Denies: 429 + `Retry-After` in the gateway error envelope, and does **not** call `next()`.
  * Availability: never throws — a limiter/policy failure fails open and logs.
  */
+export interface IpRateLimitOptions {
+  /**
+   * Return true to bypass the limiter for this request. Used in development so local load tests
+   * and the smoke script (all from loopback) measure the billed path instead of the IP bucket.
+   * Production never bypasses.
+   */
+  readonly skip?: (request: Request) => boolean;
+}
+
+export function isLoopback(address: string | undefined): boolean {
+  const value = address?.trim();
+  if (!value) return false;
+  const normalised = value.startsWith('::ffff:') ? value.slice('::ffff:'.length) : value;
+  return normalised === '::1' || normalised === '127.0.0.1' || normalised.startsWith('127.');
+}
+
 export function ipRateLimit(
   limiter: IpRateLimiter,
   policy: IpRateLimitPolicySource,
+  options: IpRateLimitOptions = {},
 ): IpRateLimitMiddleware {
   return async (request, response, next) => {
+    if (options.skip?.(request)) {
+      next();
+      return;
+    }
+
     let decision: RateLimitDecision;
     try {
       const limits = await policy();

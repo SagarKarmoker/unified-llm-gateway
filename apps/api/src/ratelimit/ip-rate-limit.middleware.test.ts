@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { InMemoryTokenBucket, type RateLimitDecision, type RateLimitPolicy } from '@gateway/ratelimit';
 import type { NextFunction, Request, Response } from 'express';
-import { clientIpKey, ipRateLimit, type IpRateLimitPolicy } from './ip-rate-limit.middleware';
+import { clientIpKey, ipRateLimit, isLoopback, type IpRateLimitPolicy } from './ip-rate-limit.middleware';
 
 /** Clock starts at 0 in InMemoryTokenBucket, so refill is deterministic in tests. */
 const allowed: RateLimitDecision = { allowed: true, remaining: 9, retryAfterMs: 0, limit: 10 };
@@ -232,5 +232,30 @@ describe('ipRateLimit', () => {
     expect(next).toHaveBeenCalledTimes(1);
     expect(errors).toHaveBeenCalledWith('ip_rate_limit_failed_open', 'settings unavailable');
     errors.mockRestore();
+  });
+});
+
+describe('ipRateLimit skip option', () => {
+  it('bypasses the bucket and calls next when skip matches', async () => {
+    const limiter = { consume: async () => ({ allowed: false, remaining: 0, retryAfterMs: 1, limit: 1 }) };
+    const middleware = ipRateLimit(limiter, async () => ({ rateLimitIpBurst: 1, rateLimitIpPerMinute: 1 }), {
+      skip: () => true,
+    });
+    const request = { headers: {}, socket: { remoteAddress: '127.0.0.1' } } as never;
+    const response = { setHeader: () => undefined, status: () => response, json: () => undefined } as never;
+    let nextCalls = 0;
+    await middleware(request, response, () => {
+      nextCalls += 1;
+    });
+    expect(nextCalls).toBe(1);
+  });
+
+  it('detects loopback addresses', () => {
+    expect(isLoopback('127.0.0.1')).toBe(true);
+    expect(isLoopback('127.5.5.5')).toBe(true);
+    expect(isLoopback('::1')).toBe(true);
+    expect(isLoopback('::ffff:127.0.0.1')).toBe(true);
+    expect(isLoopback('203.0.113.9')).toBe(false);
+    expect(isLoopback(undefined)).toBe(false);
   });
 });

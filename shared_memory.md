@@ -84,6 +84,8 @@ worktrees.
 | 2026-12-02 | **S1-E** `/console/me`, `/console/keys`, `/console/usage`, `/v1/credits/balance` | smoke shows 12.500000 after seed |
 | 2026-12-02 | **S1-F** compose verified on host ports 54320/63790, migration script, CI with Postgres+Redis services, `scripts/smoke.sh` | `ci.yml`, smoke PASS |
 | 2026-12-02 | ADR-0004..0006 (SWC metadata, Drizzle + SQL ledger, Better Auth + key split) | `docs/adr/` |
+| 2026-12-02 | Round-trip cuts: hold uses one upsert-lock, settle uses `UPDATE … RETURNING` + one entry insert, usage+audit share a CTE; p50 82→52 ms, 220→321 rps | `load:smoke` |
+| 2026-12-02 | IP limiter bypasses loopback only in development (production always limited), so smoke/load measure the billed path | middleware test + 429 evidence above |
 | 2026-12-02 | Load smoke found scrypt-per-request latency; added a 60 s verification cache (hash-keyed, cleared on revoke) → 131→220 rps, p50 145→82 ms | `packages/auth` cache tests + measured run |
 | 2026-12-02 | **Deployment verified**: prod compose (isolated project/volumes), explicit SWC register file, worker healthcheck disabled, image boots and serves | `docker compose ... ps` healthy |
 | 2026-12-02 | Route priority: per-alias `model_routes.priority` now orders failover (registry holder sorts) | catalog test: route priority beats provider priority |
@@ -115,7 +117,7 @@ worktrees.
 | 2026-12-02 | **S2-D** `@gateway/ratelimit` Redis token bucket (Lua, fail-open), `RateLimitGuard` on chat+models with headers | 6 tests; smoke burst rejects |
 | 2026-12-02 | **S2-A** `/v1/chat/completions`: estimate → hold → provider → settle → usage + audit, replay guard, charge capped at hold | 5 gateway tests + smoke charges 12.5 USD balance |
 
-Verification totals: **227 tests / 35 files**, coverage 75.9% stmts / 83.1% branches; console, admin flow, worker, container stack (381 MB image) and load smoke verified, live production invoice + public IPN verified, worker run verified, coverage gate green (65/55/60/65), **6 projects typecheck clean**, 9-step end-to-end smoke PASS.
+Verification totals: **232 tests / 35 files**, coverage 75.9% stmts / 83.1% branches; container stack (381 MB) and load smoke (321 rps, p50 52 ms) verified, live production invoice + public IPN verified, worker run verified, coverage gate green (65/55/60/65), **6 projects typecheck clean**, 9-step end-to-end smoke PASS.
 
 ---
 
@@ -263,7 +265,7 @@ Cards/Stripe, postpaid credit lines, orgs/teams, BYOK, fine-tuning, batch API, o
 | TD-8b | Per-IP limits are env-only (not admin-editable) | add to `platform_settings` when needed |
 | TD-38 | `cf-connecting-ip`/`X-Forwarded-For` trusted unconditionally | only safe behind Cloudflare/proxy; gate or document per deployment |
 | TD-39 | `/readyz` pings Postgres but not Redis | add a Redis ping with timeout |
-| TD-36 | p97.5 174 ms locally vs the ≤80 ms overhead NFR; cost is 4 ledger/DB round trips per request | batch settle+usage+audit, tune pool, then re-run `load:smoke` |
+| TD-36 | p97.5 152 ms vs the ≤80 ms NFR; ~11 DB round trips left plus 2 Redis calls per request | short further: pool tuning, prepared statements; long: compiled build/worker split |
 | TD-37 | `lastUsedAt` only updates on a key-cache miss (up to 60 s stale) | acceptable; revisit with async touch |
 | ~~TD-3~~ | ~~no compose api service~~ | resolved: prod compose builds/runs api + worker |
 | TD-4 | `seed:credit` is non-idempotent by design | replaced by real top-ups in S3-1 |
@@ -348,7 +350,8 @@ credits) are used and flagged.
 | `pnpm test:coverage` | 227 passed / 227, 35 files; 75.9% stmts / 83.1% branches | 2026-12-02 |
 | `docker compose build && up` | 381 MB image, api healthy, migrations, readyz `databaseReachable: true` | 2026-12-02 |
 | `pnpm build` | `apps/web` tsc + vite build clean (243 kB JS / 74 kB gzip) | 2026-12-02 |
-| `pnpm load:smoke` | 20 conns / 10 s: **220 rps, p50 82 ms, p97.5 174 ms**, 0 non-2xx, 0 errors (after key-verification cache) | 2026-12-02 |
+| `pnpm load:smoke` | 20 conns / 10 s: **321 rps, p50 52 ms, p97.5 152 ms**, 0 non-2xx (after key cache + round-trip cuts) | 2026-12-02 |
+| per-IP limiter under load (before the dev bypass) | 120-burst bucket rejected 104,778 of 105,005 requests with 429 — it works | 2026-12-02 |
 | `pnpm compose:prod:up` | image builds, migrations run, api `healthy`, `/readyz` live, signup→key→402→credit→chat ok, worker `matched: true` | 2026-12-02 |
 | web dev proxy | `localhost:5173` → signup through proxy → `/console/me` 200 with balance | 2026-12-02 |
 | `pnpm dev:worker` | boots, schedules 3 jobs, `task_done` for reap + reconciliation, SIGTERM shuts down cleanly | 2026-12-02 |

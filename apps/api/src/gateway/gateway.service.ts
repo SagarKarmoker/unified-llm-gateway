@@ -267,8 +267,7 @@ export class GatewayService {
     metrics.increment('gateway_tokens_total', { provider: provider.id, kind: 'completion' }, completion.usage.completionTokens);
 
     const shortfallMicro = priceMicro - chargedMicro;
-    await this.recordUsage(input, provider, completion, costMicro, chargedMicro);
-    await this.recordAudit(input, provider, completion, chargedMicro, shortfallMicro, aborted);
+    await this.recordOutcome(input, provider, completion, costMicro, chargedMicro, shortfallMicro, aborted);
 
     return {
       completion,
@@ -304,19 +303,42 @@ export class GatewayService {
     return applyMargin(cost, marginBps);
   }
 
-  private async recordUsage(
+  /**
+   * Usage row and audit row in one statement: a single round trip, and either both land or
+   * neither does. `request_id` is unique, so a replay also fails here as a last line of defence.
+   */
+  private async recordOutcome(
     input: CompleteInput,
     provider: LlmProvider,
     completion: NormalizedCompletion,
     costMicro: bigint,
     chargedMicro: bigint,
+    shortfallMicro: bigint,
+    aborted: boolean,
   ): Promise<void> {
+    const metadata = JSON.stringify({
+      apiKeyId: input.apiKeyId,
+      provider: provider.id,
+      model: input.request.model,
+      finishReason: completion.finishReason,
+      chargedMicro: chargedMicro.toString(),
+      ...(shortfallMicro > 0n ? { shortfallMicro: shortfallMicro.toString() } : {}),
+    });
+
     try {
       await this.db.pool.query(
-        `INSERT INTO usage_records
-           (id, user_id, request_id, model, provider, prompt_tokens, completion_tokens,
-            cost_micro, price_micro)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+        `WITH usage AS (
+           INSERT INTO usage_records
+             (id, user_id, request_id, model, provider, prompt_tokens, completion_tokens,
+              cost_micro, price_micro)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+           RETURNING 1
+         ), audit AS (
+           INSERT INTO audit_log (id, actor_id, action, target, metadata)
+           VALUES ($10, $2, $11, $3, $12)
+           RETURNING 1
+         )
+         SELECT 1 FROM usage, audit`,
         [
           `usage_${randomUUID()}`,
           input.userId,
@@ -327,42 +349,17 @@ export class GatewayService {
           completion.usage.completionTokens,
           costMicro.toString(),
           chargedMicro.toString(),
+          `audit_${randomUUID()}`,
+          aborted ? 'chat.completion.aborted' : 'chat.completion',
+          metadata,
         ],
       );
     } catch (error) {
-      console.error('usage_record_insert_failed', {
+      console.error('outcome_record_insert_failed', {
         requestId: input.requestId,
         error: error instanceof Error ? error.message : String(error),
       });
       throw new GatewayError('internal_error', 'Usage recording failed after settlement');
     }
-  }
-
-  private async recordAudit(
-    input: CompleteInput,
-    provider: LlmProvider,
-    completion: NormalizedCompletion,
-    chargedMicro: bigint,
-    shortfallMicro: bigint,
-    aborted: boolean,
-  ): Promise<void> {
-    await this.db.pool.query(
-      `INSERT INTO audit_log (id, actor_id, action, target, metadata)
-       VALUES ($1, $2, $3, $4, $5)`,
-      [
-        `audit_${randomUUID()}`,
-        input.userId,
-        aborted ? 'chat.completion.aborted' : 'chat.completion',
-        input.requestId,
-        JSON.stringify({
-          apiKeyId: input.apiKeyId,
-          provider: provider.id,
-          model: input.request.model,
-          finishReason: completion.finishReason,
-          chargedMicro: chargedMicro.toString(),
-          ...(shortfallMicro > 0n ? { shortfallMicro: shortfallMicro.toString() } : {}),
-        }),
-      ],
-    );
   }
 }

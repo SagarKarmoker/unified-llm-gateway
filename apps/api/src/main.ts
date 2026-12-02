@@ -14,7 +14,7 @@ import type { RequestHandler } from 'express';
 import { AppModule } from './app.module';
 import { GatewayExceptionFilter } from './common/gateway-exception.filter';
 import { httpObservability } from './observability/http-observability';
-import { ipRateLimit } from './ratelimit/ip-rate-limit.middleware';
+import { ipRateLimit, isLoopback } from './ratelimit/ip-rate-limit.middleware';
 
 async function bootstrap(): Promise<void> {
   const env = loadEnv();
@@ -29,10 +29,15 @@ async function bootstrap(): Promise<void> {
     (error: unknown) => console.error('ip_rate_limit_redis_error', error),
   );
   app.use(
-    ipRateLimit(ipLimiter, async () => ({
-      rateLimitIpBurst: env.RATE_LIMIT_IP_BURST,
-      rateLimitIpPerMinute: env.RATE_LIMIT_IP_PER_MINUTE,
-    })),
+    ipRateLimit(
+      ipLimiter,
+      async () => ({
+        rateLimitIpBurst: env.RATE_LIMIT_IP_BURST,
+        rateLimitIpPerMinute: env.RATE_LIMIT_IP_PER_MINUTE,
+      }),
+      // Local smoke/load traffic comes from loopback; never bypass in production.
+      { skip: (request) => env.NODE_ENV !== 'production' && isLoopback(request.socket?.remoteAddress) },
+    ),
   );
 
   // Better Auth owns /api/auth/* and must see the raw request body.
