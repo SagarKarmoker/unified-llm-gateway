@@ -196,6 +196,20 @@ export class SettingsPatchDto {
   @Max(1_000_000)
   rateLimitPerMinute?: number;
 
+  @ApiPropertyOptional({ description: 'Token bucket size per client IP (pre-auth)' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(100_000)
+  rateLimitIpBurst?: number;
+
+  @ApiPropertyOptional({ description: 'Sustained requests per minute per client IP (pre-auth)' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(1_000_000)
+  rateLimitIpPerMinute?: number;
+
   @ApiPropertyOptional({ description: 'Minimum top-up in micro-USD' })
   @IsOptional()
   @Matches(/^\d+$/)

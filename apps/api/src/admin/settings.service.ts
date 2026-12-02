@@ -9,6 +9,10 @@ export interface PlatformSettings {
   readonly rateLimitBurst: number;
   /** Sustained requests per minute per API key. */
   readonly rateLimitPerMinute: number;
+  /** Token bucket size per client IP (pre-auth). */
+  readonly rateLimitIpBurst: number;
+  /** Sustained requests per minute per client IP (pre-auth). */
+  readonly rateLimitIpPerMinute: number;
   /** Minimum top-up in micro-USD. */
   readonly minTopupMicro: string;
 }
@@ -17,6 +21,8 @@ export const DEFAULT_SETTINGS: PlatformSettings = {
   marginBps: 1000,
   rateLimitBurst: 20,
   rateLimitPerMinute: 120,
+  rateLimitIpBurst: 120,
+  rateLimitIpPerMinute: 600,
   minTopupMicro: '1000000',
 };
 
@@ -73,6 +79,8 @@ export class SettingsService {
     const marginBps = Number(input.marginBps);
     const burst = Number(input.rateLimitBurst);
     const perMinute = Number(input.rateLimitPerMinute);
+    const ipBurst = Number(input.rateLimitIpBurst);
+    const ipPerMinute = Number(input.rateLimitIpPerMinute);
     let minTopupMicro: string;
     try {
       minTopupMicro = BigInt(input.minTopupMicro).toString();
@@ -89,10 +97,26 @@ export class SettingsService {
     if (!Number.isInteger(perMinute) || perMinute < 1 || perMinute > 1_000_000) {
       throw new GatewayError('invalid_request', 'rateLimitPerMinute must be a positive integer');
     }
+    if (!Number.isInteger(ipBurst) || ipBurst < 1 || ipBurst > 100_000) {
+      throw new GatewayError('invalid_request', 'rateLimitIpBurst must be a positive integer');
+    }
+    if (!Number.isInteger(ipPerMinute) || ipPerMinute < 1 || ipPerMinute > 1_000_000) {
+      throw new GatewayError(
+        'invalid_request',
+        'rateLimitIpPerMinute must be a positive integer',
+      );
+    }
     if (BigInt(minTopupMicro) < 0n) {
       throw new GatewayError('invalid_request', 'minTopupMicro must be non-negative');
     }
 
-    return { marginBps, rateLimitBurst: burst, rateLimitPerMinute: perMinute, minTopupMicro };
+    return {
+      marginBps,
+      rateLimitBurst: burst,
+      rateLimitPerMinute: perMinute,
+      rateLimitIpBurst: ipBurst,
+      rateLimitIpPerMinute: ipPerMinute,
+      minTopupMicro,
+    };
   }
 }

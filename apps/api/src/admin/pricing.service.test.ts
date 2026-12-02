@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { config as loadDotenv } from 'dotenv';
 import { Pool } from 'pg';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { PricingService } from './pricing.service';
 import { DEFAULT_SETTINGS, SettingsService } from './settings.service';
 
@@ -117,6 +117,106 @@ if (!url) {
         () => 0n,
       );
       expect(cost).toBe(1n);
+    });
+  });
+
+  // TD-8b: the per-IP bucket used to be env-only; it is now a platform setting like the per-key one.
+  describe('SettingsService per-IP limits', () => {
+    async function reset(): Promise<void> {
+      await pool.query(`DELETE FROM platform_settings WHERE key = 'platform'`);
+      settings['cached'] = null;
+    }
+
+    // Leave the shared row empty so later suites still see the defaults.
+    afterEach(reset);
+
+    it('includes per-IP limits in the defaults', async () => {
+      expect(DEFAULT_SETTINGS.rateLimitIpBurst).toBe(120);
+      expect(DEFAULT_SETTINGS.rateLimitIpPerMinute).toBe(600);
+
+      await reset();
+      const value = await settings.get();
+      expect(value.rateLimitIpBurst).toBe(120);
+      expect(value.rateLimitIpPerMinute).toBe(600);
+    });
+
+    it('persists per-IP limits without disturbing the other knobs', async () => {
+      await reset();
+      const updated = await settings.update(
+        { rateLimitIpBurst: 300, rateLimitIpPerMinute: 900 },
+        'admin_ip',
+      );
+      expect(updated.rateLimitIpBurst).toBe(300);
+      expect(updated.rateLimitIpPerMinute).toBe(900);
+      expect(updated.rateLimitBurst).toBe(DEFAULT_SETTINGS.rateLimitBurst);
+      expect(updated.rateLimitPerMinute).toBe(DEFAULT_SETTINGS.rateLimitPerMinute);
+      expect(updated.marginBps).toBe(DEFAULT_SETTINGS.marginBps);
+
+      const stored = await pool.query(
+        `SELECT value FROM platform_settings WHERE key = 'platform'`,
+      );
+      expect(stored.rows[0].value.rateLimitIpBurst).toBe(300);
+      expect(stored.rows[0].value.rateLimitIpPerMinute).toBe(900);
+
+      // Cache is refreshed on write, so the change applies without a restart.
+      expect((await settings.get()).rateLimitIpPerMinute).toBe(900);
+    });
+
+    it('accepts the documented upper bounds', async () => {
+      await reset();
+      const updated = await settings.update(
+        { rateLimitIpBurst: 100_000, rateLimitIpPerMinute: 1_000_000 },
+        'admin_ip',
+      );
+      expect(updated.rateLimitIpBurst).toBe(100_000);
+      expect(updated.rateLimitIpPerMinute).toBe(1_000_000);
+    });
+
+    it('rejects out-of-range and non-integer per-IP limits', async () => {
+      await reset();
+      const invalid: Array<Partial<typeof DEFAULT_SETTINGS>> = [
+        { rateLimitIpBurst: 0 },
+        { rateLimitIpBurst: -1 },
+        { rateLimitIpBurst: 100_001 },
+        { rateLimitIpBurst: 12.5 },
+        { rateLimitIpPerMinute: 0 },
+        { rateLimitIpPerMinute: -600 },
+        { rateLimitIpPerMinute: 1_000_001 },
+        { rateLimitIpPerMinute: 99.9 },
+        { rateLimitIpPerMinute: Number.NaN },
+      ];
+      for (const patch of invalid) {
+        await expect(settings.update(patch, 'admin_ip')).rejects.toMatchObject({
+          code: 'invalid_request',
+        });
+      }
+      // A rejected write must not have persisted anything.
+      const stored = await pool.query(
+        `SELECT 1 FROM platform_settings WHERE key = 'platform'`,
+      );
+      expect(stored.rowCount).toBe(0);
+    });
+
+    it('falls back to the defaults for a row written before these fields existed', async () => {
+      await reset();
+      await pool.query(
+        `INSERT INTO platform_settings (key, value) VALUES ('platform', $1::jsonb)`,
+        [
+          JSON.stringify({
+            marginBps: 2500,
+            rateLimitBurst: 7,
+            rateLimitPerMinute: 42,
+            minTopupMicro: '2000000',
+          }),
+        ],
+      );
+      settings['cached'] = null;
+
+      const value = await settings.get();
+      expect(value.rateLimitIpBurst).toBe(120);
+      expect(value.rateLimitIpPerMinute).toBe(600);
+      expect(value.marginBps).toBe(2500);
+      expect(value.rateLimitBurst).toBe(7);
     });
   });
 }

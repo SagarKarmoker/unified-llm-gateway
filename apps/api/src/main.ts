@@ -12,9 +12,14 @@ import { toNodeHandler } from 'better-auth/node';
 import express from 'express';
 import type { RequestHandler } from 'express';
 import { AppModule } from './app.module';
+import { SettingsService } from './admin/settings.service';
 import { GatewayExceptionFilter } from './common/gateway-exception.filter';
 import { httpObservability } from './observability/http-observability';
-import { ipRateLimit, isLoopback } from './ratelimit/ip-rate-limit.middleware';
+import {
+  ipRateLimit,
+  isLoopback,
+  type IpRateLimitPolicy,
+} from './ratelimit/ip-rate-limit.middleware';
 
 async function bootstrap(): Promise<void> {
   const env = loadEnv();
@@ -28,13 +33,29 @@ async function bootstrap(): Promise<void> {
   const ipLimiter = new RedisTokenBucket(ipRedis.client, (error: unknown) =>
     console.error('ip_rate_limit_redis_error', error),
   );
+  const envDefaults = {
+    rateLimitIpBurst: env.RATE_LIMIT_IP_BURST,
+    rateLimitIpPerMinute: env.RATE_LIMIT_IP_PER_MINUTE,
+  };
+  // Admin-editable limits are resolved from SettingsService, but only once Nest is listening
+  // (the service comes from the container). Until then — and whenever a settings read fails —
+  // the env values above apply, so the IP bucket is never silently disabled.
+  let ipPolicyOverride: (() => Promise<IpRateLimitPolicy>) | null = null;
   app.use(
     ipRateLimit(
       ipLimiter,
-      async () => ({
-        rateLimitIpBurst: env.RATE_LIMIT_IP_BURST,
-        rateLimitIpPerMinute: env.RATE_LIMIT_IP_PER_MINUTE,
-      }),
+      async () => {
+        if (!ipPolicyOverride) return envDefaults;
+        try {
+          return await ipPolicyOverride();
+        } catch (error) {
+          console.error(
+            'ip_rate_limit_policy_fallback',
+            error instanceof Error ? error.message : 'unknown error',
+          );
+          return envDefaults;
+        }
+      },
       // Local smoke/load traffic comes from loopback; never bypass in production.
       {
         skip: (request) =>
@@ -73,6 +94,16 @@ async function bootstrap(): Promise<void> {
   process.once('SIGINT', closeRedis);
 
   await app.listen(env.PORT);
+  // Resolved after listen so a failed bootstrap cannot leave a policy pointing at a dead container.
+  // The window between listen() and this line uses env defaults; no traffic is served in it.
+  const settingsService = app.get(SettingsService);
+  ipPolicyOverride = async () => {
+    const settings = await settingsService.get();
+    return {
+      rateLimitIpBurst: settings.rateLimitIpBurst,
+      rateLimitIpPerMinute: settings.rateLimitIpPerMinute,
+    };
+  };
   console.log(`api listening on :${env.PORT} (docs at /docs)`);
 }
 
