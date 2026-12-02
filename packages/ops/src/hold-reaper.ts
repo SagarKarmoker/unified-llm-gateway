@@ -20,7 +20,7 @@ export class HoldReaper {
     const stale = await this.db.pool.query(
       `SELECT id, user_id, amount_micro FROM holds
         WHERE status = 'open'
-          AND created_at < now() - ($1::int * interval '1 millisecond')
+          AND created_at < now() - ($1::bigint * interval '1 millisecond')
         ORDER BY created_at
         LIMIT $2`,
       [olderThanMs, limit],

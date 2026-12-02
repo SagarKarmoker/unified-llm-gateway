@@ -23,7 +23,7 @@ export class IntentSweeper {
         WHERE id IN (
           SELECT id FROM payment_intents
            WHERE status = 'pending'
-             AND created_at < now() - ($1::int * interval '1 millisecond')
+             AND created_at < now() - ($1::bigint * interval '1 millisecond')
            ORDER BY created_at
            LIMIT $2
         )

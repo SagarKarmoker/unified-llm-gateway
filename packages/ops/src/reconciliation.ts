@@ -27,7 +27,7 @@ export class ReconciliationService {
     const stale = await this.db.pool.query(
       `SELECT id FROM payment_intents
         WHERE status = 'pending'
-          AND created_at < now() - ($1::int * interval '1 millisecond')
+          AND created_at < now() - ($1::bigint * interval '1 millisecond')
         ORDER BY created_at LIMIT 100`,
       [olderThanMs],
     );
@@ -55,7 +55,7 @@ export class ReconciliationService {
 
     const staleHolds = await this.db.pool.query(
       `SELECT COUNT(*)::int AS count FROM holds
-        WHERE status = 'open' AND created_at < now() - ($1::int * interval '1 millisecond')`,
+        WHERE status = 'open' AND created_at < now() - ($1::bigint * interval '1 millisecond')`,
       [olderThanMs],
     );
 
