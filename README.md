@@ -55,6 +55,9 @@ pnpm seed:credit <user-id> 12.5
 | public | `GET /v1/models`, `GET /v1/credits/balance` | bearer API key + scope |
 | public | `POST /v1/chat/completions` (non-streaming, billed per token) | bearer API key + `chat` scope |
 
+Public routes are rate limited per API key (Redis token bucket) and return `429` with `Retry-After`
+and `x-ratelimit-*` headers.
+
 Streaming, provider failover, rate limiting and payments land in later sprints — the board in
 [`shared_memory.md`](./shared_memory.md) is authoritative.
 

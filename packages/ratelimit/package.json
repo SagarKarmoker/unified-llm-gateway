@@ -1,0 +1,10 @@
+{
+  "name": "@gateway/ratelimit",
+  "version": "0.0.0",
+  "private": true,
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "scripts": { "typecheck": "tsc --noEmit" },
+  "dependencies": { "ioredis": "^5.4.2" },
+  "devDependencies": { "dotenv": "^16.4.5" }
+}

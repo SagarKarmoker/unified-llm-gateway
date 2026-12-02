@@ -4,18 +4,20 @@ import { randomUUID } from 'node:crypto';
 import { GatewayError } from '@gateway/contracts';
 import type { GatewayService } from './gateway.service';
 import { ApiKeyGuard, RequireScopes, type ApiKeyContext } from '../keys/api-key.guard';
+import { RateLimitCost, RateLimitGuard } from '../ratelimit/rate-limit.guard';
 import { GATEWAY_SERVICE } from '../tokens';
 import { ChatCompletionDto } from './chat.dto';
 
 @ApiTags('chat')
 @ApiBearerAuth()
-@UseGuards(ApiKeyGuard)
+@UseGuards(ApiKeyGuard, RateLimitGuard)
 @RequireScopes('chat')
 @Controller('v1/chat')
 export class ChatController {
   constructor(@Inject(GATEWAY_SERVICE) private readonly gateway: GatewayService) {}
 
   @Post('completions')
+  @RateLimitCost(1)
   @ApiOperation({ summary: 'Create a chat completion (non-streaming)' })
   async create(
     @Req() request: ApiKeyContext,

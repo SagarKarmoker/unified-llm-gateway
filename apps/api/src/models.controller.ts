@@ -3,6 +3,7 @@ import { ApiBearerAuth } from '@nestjs/swagger';
 import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { ProviderRegistry } from '@gateway/providers';
 import { ApiKeyGuard, RequireScopes } from './keys/api-key.guard';
+import { RateLimitGuard } from './ratelimit/rate-limit.guard';
 import { PROVIDER_REGISTRY } from './tokens';
 
 interface ModelCard {
@@ -13,7 +14,7 @@ interface ModelCard {
 
 @ApiTags('models')
 @ApiBearerAuth()
-@UseGuards(ApiKeyGuard)
+@UseGuards(ApiKeyGuard, RateLimitGuard)
 @Controller('v1')
 export class ModelsController {
   constructor(@Inject(PROVIDER_REGISTRY) private readonly registry: ProviderRegistry) {}

@@ -24,7 +24,9 @@
     "@gateway/db": "workspace:*",
     "@gateway/ledger": "workspace:*",
     "express": "^4.21.2",
-    "better-auth": "^1.7.29"
+    "better-auth": "^1.7.29",
+    "@gateway/ratelimit": "workspace:*",
+    "ioredis": "^5.4.2"
   },
   "devDependencies": {
     "@types/express": "^4.17.21",
