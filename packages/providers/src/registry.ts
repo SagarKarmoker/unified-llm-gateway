@@ -32,6 +32,11 @@ export class ProviderRegistry {
     return provider;
   }
 
+  /** Ordered candidates for an alias, used by failover. */
+  candidates(modelId: string): readonly LlmProvider[] {
+    return this.resolveAll(modelId);
+  }
+
   resolveAll(modelId: string): readonly LlmProvider[] {
     return this.providers.filter((provider) => provider.supports(modelId));
   }

@@ -36,7 +36,7 @@ evidence.
 | Field | Value |
 |---|---|
 | Milestone | M0 complete, M1 ~75%, **M2 started** (non-streaming chat with billing live) |
-| Sprint | 1 complete; **Sprint 2 in progress** (S2-A, S2-B, S2-D done; S2-C, S2-E, S2-F ready) |
+| Sprint | 1 complete; **Sprint 2 in progress** (S2-A..D done; S2-E, S2-F ready) |
 | Branch | `main` (trunk-based, PR per lane) |
 | Verified at | 2026-12-02, see §8 |
 | Billable traffic capable | **Yes, in principle** — non-streaming chat debits the ledger; no rate limiting or payments yet, so not public |
@@ -82,11 +82,12 @@ worktrees.
 | 2026-12-02 | **S1-E** `/console/me`, `/console/keys`, `/console/usage`, `/v1/credits/balance` | smoke shows 12.500000 after seed |
 | 2026-12-02 | **S1-F** compose verified on host ports 54320/63790, migration script, CI with Postgres+Redis services, `scripts/smoke.sh` | `ci.yml`, smoke PASS |
 | 2026-12-02 | ADR-0004..0006 (SWC metadata, Drizzle + SQL ledger, Better Auth + key split) | `docs/adr/` |
+| 2026-12-02 | **S2-C** failover: ordered candidates, per-provider circuit breaker (open/half-open/closed), failover only before first token | 4 breaker tests + 2 gateway tests |
 | 2026-12-02 | **S2-B** streaming: SSE chunk relay, consumer abort settles delivered tokens, mid-stream failure releases hold | 3 tests + live SSE run (charged 11 micro, usage row) |
 | 2026-12-02 | **S2-D** `@gateway/ratelimit` Redis token bucket (Lua, fail-open), `RateLimitGuard` on chat+models with headers | 6 tests; smoke burst rejects |
 | 2026-12-02 | **S2-A** `/v1/chat/completions`: estimate → hold → provider → settle → usage + audit, replay guard, charge capped at hold | 5 gateway tests + smoke charges 12.5 USD balance |
 
-Verification totals: **86 tests / 13 files**, **6 projects typecheck clean**, 9-step end-to-end smoke PASS.
+Verification totals: **92 tests / 14 files**, **6 projects typecheck clean**, 9-step end-to-end smoke PASS.
 
 ---
 
@@ -102,7 +103,7 @@ failure, and is rate limited.
 |---|---|---|---|---|---|
 | S2-A | `/v1/chat/completions` (non-stream): alias resolve → hold → provider call → settle → usage record + audit | integrator | — | `done` | 5 integration tests: 402 with no provider call, charge matches usage, provider failure releases hold, replay rejected, invariant holds |
 | S2-B | SSE streaming: token relay, client abort settles delivered usage, terminal chunk settles | integrator | S2-A | `done` | 3 stream tests (normal, abort, pre-first-chunk failure) + smoke SSE asserts chunks, [DONE], balance drop |
-| S2-C | Resilience: timeouts, retry-before-first-token, failover across providers, circuit breaker | — | S2-A | `todo` | fault-injected provider: failover succeeds, no double charge |
+| S2-C | Resilience: timeouts, failover before first token, per-provider circuit breaker | integrator | S2-A | `done` | 4 breaker tests + 2 gateway failover tests: recovery provider used, circuit opens, hold released |
 | S2-D | Rate limiting: Redis token bucket per key (IP-based deferred), `429` + `Retry-After` + `x-ratelimit-*` | integrator | — | `done` | 6 limiter tests + smoke burst: 30 calls yield at least one 429 |
 | S2-E | Observability: request ids, structured logs with redaction, `/metrics`, spans around provider calls | — | — | `todo` | one request emits id, latency, tokens, settle outcome; no prompt text in logs |
 | S2-F | Contract lock: committed `openapi.json`, CI diff check, generated SDK types | — | S2-A | `todo` | CI fails on uncommitted contract change |
@@ -235,8 +236,10 @@ Cards/Stripe, postpaid credit lines, orgs/teams, BYOK, fine-tuning, batch API, o
 | TD-8 | Rate limiting is per API key only (no per-IP bucket) | add IP bucket before public launch |
 | TD-9 | Rate limit headers use `burst` as the limit value | expose sustained rate too when D6 is decided |
 | TD-10 | Redis client has no shutdown hook | wire `onApplicationShutdown` before deployment |
-| TD-11 | No failover/retry yet: a pre-first-chunk provider failure returns 502 | S2-C |
+| ~~TD-11~~ | ~~No failover/retry~~ | resolved by S2-C |
 | TD-12 | Streaming id is derived from request id; provider chunk ids are dropped | accept or map when a second provider lands |
+| TD-13 | No retry of the same provider (only failover to the next) | revisit with real provider error rates |
+| TD-14 | Breaker state is per-process, not shared | move to Redis when >1 replica |
 
 ---
 
@@ -280,7 +283,7 @@ credits) are used and flagged.
 | Command | Result | Date |
 |---|---|---|
 | `pnpm typecheck` | 6/6 projects clean (config, contracts, db, auth, ledger, providers, api) | 2026-12-02 |
-| `pnpm test` | 86 passed / 86, 13 files (incl. Postgres contract + gateway suites) | 2026-12-02 |
+| `pnpm test` | 92 passed / 92, 14 files (incl. Postgres contract + gateway + breaker suites) | 2026-12-02 |
 | `pnpm db:migrate` | 2 migrations applied; 13 tables, FKs + check constraints present | 2026-12-02 |
 | `./scripts/smoke.sh` | PASS (11 steps): signup → session → key → models → 401 → seed 12.5 → chat charged → usage → 429 burst → SSE stream billed → revoke → 401 | 2026-12-02 |
 | `GET /openapi.json` | 9 paths (chat + stream), bearer + cookie schemes | 2026-12-02 |

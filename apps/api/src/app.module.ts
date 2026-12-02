@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { loadEnv } from '@gateway/config';
 import { RedisTokenBucket } from '@gateway/ratelimit';
+import { CircuitBreaker as ProviderCircuitBreaker } from '@gateway/providers';
 import Redis from 'ioredis';
 import { GatewayService } from './gateway/gateway.service';
 import { RateLimitGuard } from './ratelimit/rate-limit.guard';
@@ -61,6 +62,10 @@ import type { LedgerPort } from '@gateway/ledger';
           client as never,
           readEnv().GATEWAY_MARGIN_BPS,
           readEnv().GATEWAY_REQUEST_TIMEOUT_MS,
+          new ProviderCircuitBreaker({
+            failureThreshold: readEnv().PROVIDER_FAILURE_THRESHOLD,
+            cooldownMs: readEnv().PROVIDER_COOLDOWN_MS,
+          }),
         ),
       inject: [LEDGER, PROVIDER_REGISTRY, DB_CLIENT],
     },

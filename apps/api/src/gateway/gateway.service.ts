@@ -9,7 +9,7 @@ import {
 } from '@gateway/contracts';
 import { InsufficientFundsError, InvalidHoldError, type LedgerPort } from '@gateway/ledger';
 import type { SqlClient } from '@gateway/ledger';
-import type { LlmProvider, ProviderRegistry } from '@gateway/providers';
+import type { CircuitBreaker, LlmProvider, ProviderRegistry } from '@gateway/providers';
 
 export interface SqlClientProvider {
   readonly pool: SqlClient;
@@ -29,6 +29,7 @@ export interface CompletionResult {
   readonly chargedMicro: bigint;
   readonly requestId: string;
   readonly aborted: boolean;
+  readonly provider: string;
 }
 
 /** Rough token estimate used only to size the initial hold. */
@@ -41,11 +42,12 @@ export function estimatePromptTokens(request: ChatCompletionRequest): number {
 }
 
 /**
- * Orchestrates one billable request:
- *   duplicate check → resolve provider → hold → call → settle → usage record → audit.
+ * One billable request:
+ *   duplicate check → candidate providers → hold → call (failover before first token)
+ *   → settle → usage record → audit.
  *
- * Non-streaming and streaming share the same money path. A client abort settles the tokens
- * actually delivered instead of releasing the whole hold.
+ * Money invariants: exactly one hold per request id, at most one charge, and a release when
+ * nothing was delivered.
  */
 export class GatewayService {
   constructor(
@@ -54,85 +56,128 @@ export class GatewayService {
     private readonly db: SqlClientProvider,
     private readonly marginBps: number,
     private readonly timeoutMs = 30_000,
+    private readonly breaker?: CircuitBreaker,
   ) {}
 
   async complete(input: CompleteInput): Promise<CompletionResult> {
     await this.assertNotReplayed(input.requestId);
-    const provider = this.registry.resolve(input.request.model);
-    const hold = await this.acquireHold(input, provider);
+    const candidates = this.candidatesFor(input.request.model);
+    const hold = await this.acquireHold(input, candidates[0]!);
 
-    let completion: NormalizedCompletion;
-    try {
-      completion = await provider.chat(input.request, AbortSignal.timeout(this.timeoutMs));
-    } catch (error) {
-      await this.ledger.settle(hold.id, 0n);
-      throw new GatewayError('provider_unavailable', 'Upstream provider failed', {
-        provider: provider.id,
-        reason: error instanceof Error ? error.message : 'unknown',
-      });
+    const failures: string[] = [];
+    for (const provider of candidates) {
+      try {
+        const completion = await provider.chat(input.request, AbortSignal.timeout(this.timeoutMs));
+        this.breaker?.recordSuccess(provider.id);
+        return this.finalize(input, provider, completion, hold, false);
+      } catch (error) {
+        this.breaker?.recordFailure(provider.id);
+        failures.push(`${provider.id}: ${error instanceof Error ? error.message : 'unknown'}`);
+      }
     }
 
-    return this.finalize(input, provider, completion, hold, false);
+    await this.ledger.settle(hold.id, 0n);
+    throw new GatewayError('provider_unavailable', 'All providers failed', { attempts: failures });
   }
 
   /**
-   * Streams chunks through `onChunk` and settles once. Never retries: a failure after the
-   * first token would duplicate text, and an abort must only charge what was delivered.
+   * Streams chunks through `onChunk`. Failover is allowed only before the first chunk; after
+   * that a failure bills what was delivered and surfaces the error. Never retries mid-stream.
    */
   async stream(
     input: CompleteInput,
     onChunk: (chunk: NormalizedChunk) => void,
   ): Promise<CompletionResult> {
     await this.assertNotReplayed(input.requestId);
-    const provider = this.registry.resolve(input.request.model);
-    const hold = await this.acquireHold(input, provider);
-
-    let content = '';
-    let usage: TokenUsage | undefined;
-    let finishReason: NormalizedCompletion['finishReason'] = 'stop';
-    let aborted = false;
+    const candidates = this.candidatesFor(input.request.model);
+    const hold = await this.acquireHold(input, candidates[0]!);
 
     const signal = input.signal
       ? AbortSignal.any([input.signal, AbortSignal.timeout(this.timeoutMs)])
       : AbortSignal.timeout(this.timeoutMs);
 
-    try {
-      for await (const chunk of provider.streamChat(input.request, signal)) {
+    const failures: string[] = [];
+
+    for (const provider of candidates) {
+      let content = '';
+      let usage: TokenUsage | undefined;
+      let finishReason: NormalizedCompletion['finishReason'] = 'stop';
+      let aborted = false;
+      let delivered = false;
+
+      try {
+        for await (const chunk of provider.streamChat(input.request, signal)) {
+          if (input.signal?.aborted) {
+            aborted = true;
+            break;
+          }
+          delivered = true;
+          if (chunk.delta) content += chunk.delta;
+          if (chunk.usage) usage = chunk.usage;
+          if (chunk.finishReason) finishReason = chunk.finishReason;
+          onChunk(chunk);
+          if (chunk.done) break;
+        }
+      } catch (error) {
         if (input.signal?.aborted) {
           aborted = true;
-          break;
+        } else {
+          this.breaker?.recordFailure(provider.id);
+          if (!delivered) {
+            failures.push(`${provider.id}: ${error instanceof Error ? error.message : 'unknown'}`);
+            continue; // fail over before any token reached the client
+          }
+          const completion = this.synthesize(input, provider, content, usage, 'error');
+          await this.finalize(input, provider, completion, hold, false);
+          throw new GatewayError('provider_unavailable', 'Provider failed mid-stream', {
+            provider: provider.id,
+          });
         }
-        if (chunk.delta) content += chunk.delta;
-        if (chunk.usage) usage = chunk.usage;
-        if (chunk.finishReason) finishReason = chunk.finishReason;
-        onChunk(chunk);
-        if (chunk.done) break;
       }
-    } catch (error) {
-      if (input.signal?.aborted) {
-        aborted = true;
-      } else {
-        await this.ledger.settle(hold.id, 0n);
-        throw new GatewayError('provider_unavailable', 'Upstream provider failed mid-stream', {
-          provider: provider.id,
-          reason: error instanceof Error ? error.message : 'unknown',
-        });
-      }
+
+      this.breaker?.recordSuccess(provider.id);
+      const completion = this.synthesize(
+        input,
+        provider,
+        content,
+        usage,
+        aborted ? 'error' : finishReason,
+      );
+      return this.finalize(input, provider, completion, hold, aborted);
     }
 
-    const completion: NormalizedCompletion = {
+    await this.ledger.settle(hold.id, 0n);
+    throw new GatewayError('provider_unavailable', 'All providers failed', { attempts: failures });
+  }
+
+  private candidatesFor(modelId: string): LlmProvider[] {
+    const all = this.registry.resolveAll(modelId).filter((provider) => this.breaker?.canAttempt(provider.id) ?? true);
+    if (all.length === 0) {
+      throw new GatewayError('provider_unavailable', 'No provider is currently available', {
+        model: modelId,
+      });
+    }
+    return [...all];
+  }
+
+  private synthesize(
+    input: CompleteInput,
+    provider: LlmProvider,
+    content: string,
+    usage: TokenUsage | undefined,
+    finishReason: NormalizedCompletion['finishReason'],
+  ): NormalizedCompletion {
+    return {
       id: `cmpl_${input.requestId}`,
       model: input.request.model,
       provider: provider.id,
       content,
-      finishReason: aborted ? 'error' : finishReason,
+      finishReason,
       usage: usage ?? {
         promptTokens: estimatePromptTokens(input.request),
         completionTokens: estimateTokens(content),
       },
     };
-
-    return this.finalize(input, provider, completion, hold, aborted);
   }
 
   private async acquireHold(input: CompleteInput, provider: LlmProvider) {
@@ -180,7 +225,13 @@ export class GatewayService {
     await this.recordUsage(input, provider, completion, costMicro, chargedMicro);
     await this.recordAudit(input, provider, completion, chargedMicro, shortfallMicro, aborted);
 
-    return { completion, chargedMicro, requestId: input.requestId, aborted };
+    return {
+      completion,
+      chargedMicro,
+      requestId: input.requestId,
+      aborted,
+      provider: provider.id,
+    };
   }
 
   private async assertNotReplayed(requestId: string): Promise<void> {

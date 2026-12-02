@@ -4,7 +4,7 @@ import { Pool } from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
 import { GatewayError } from '@gateway/contracts';
 import { PostgresLedger, type SqlPool } from '@gateway/ledger';
-import { MockProvider, ProviderRegistry, type LlmProvider } from '@gateway/providers';
+import { CircuitBreaker, MockProvider, ProviderRegistry, type LlmProvider } from '@gateway/providers';
 import { GatewayService } from './gateway.service';
 
 loadDotenv({ path: ['.env', '../../.env'] });
@@ -41,8 +41,43 @@ if (!url) {
     }
   }
 
-  const registry = new ProviderRegistry().register(new MockProvider()).register(new FailingProvider());
-  const service = new GatewayService(ledger, registry, { pool }, 1000, 5_000);
+  class RecoveringProvider implements LlmProvider {
+    readonly id = 'recovering';
+    supports(modelId: string): boolean {
+      return modelId === 'failover/model';
+    }
+    mapModel(modelId: string): string {
+      return modelId;
+    }
+    async chat(): Promise<never> {
+      return { id: 'x', model: 'failover/model', provider: this.id, content: 'recovered', finishReason: 'stop', usage: { promptTokens: 1, completionTokens: 1 } } as never;
+    }
+    async *streamChat() {
+      yield { id: 'x', delta: 'recovered', done: false } as never;
+      yield { id: 'x', delta: '', done: true, finishReason: 'stop', usage: { promptTokens: 1, completionTokens: 1 } } as never;
+    }
+    async health() {
+      return { providerId: this.id, healthy: true, checkedAt: new Date().toISOString() };
+    }
+    estimateCostMicro(): bigint {
+      return 10n;
+    }
+  }
+
+  class AliasFailingProvider extends FailingProvider {
+    override readonly id = 'alias-failing';
+    override supports(modelId: string): boolean {
+      return modelId === 'failover/model';
+    }
+  }
+
+  const breaker = new CircuitBreaker({ failureThreshold: 5, cooldownMs: 60_000 });
+  const registry = new ProviderRegistry()
+    .register(new MockProvider())
+    .register(new FailingProvider())
+    .register(new AliasFailingProvider())
+    .register(new RecoveringProvider());
+  const service = new GatewayService(ledger, registry, { pool }, 1000, 5_000, breaker);
 
   async function createFundedUser(usdMicro: bigint): Promise<string> {
     const userId = `user_${randomUUID()}`;
@@ -217,6 +252,39 @@ if (!url) {
         availableMicro: 1_000_000n,
         reservedMicro: 0n,
       });
+    });
+
+    it('fails over to the next provider before charging', async () => {
+      const userId = await createFundedUser(1_000_000n);
+      const requestId = `req_${randomUUID()}`;
+
+      const result = await service.complete({
+        userId,
+        apiKeyId: 'key_test',
+        requestId,
+        request: { ...request, model: 'failover/model' },
+      });
+
+      expect(result.provider).toBe('recovering');
+      expect(result.chargedMicro).toBeGreaterThan(0n);
+      expect((await ledger.balance(userId)).reservedMicro).toBe(0n);
+      expect(await ledger.checkInvariant(userId)).toBe(true);
+    });
+
+    it('opens the circuit for a provider that keeps failing', async () => {
+      const userId = await createFundedUser(1_000_000n);
+      for (let i = 0; i < 5; i += 1) {
+        await expect(
+          service.complete({
+            userId,
+            apiKeyId: 'key_test',
+            requestId: `req_fail_${i}_${randomUUID()}`,
+            request: { ...request, model: 'failing/model' },
+          }),
+        ).rejects.toMatchObject({ code: 'provider_unavailable' });
+      }
+      expect(breaker.canAttempt('failing')).toBe(false);
+      expect(await ledger.balance(userId)).toEqual({ availableMicro: 1_000_000n, reservedMicro: 0n });
     });
 
     it('caps the charge at the reserved amount instead of overdrawing', async () => {
