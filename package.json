@@ -25,7 +25,9 @@
     "compose:prod:down": "docker compose -f infra/docker/compose/docker-compose.prod.yml down",
     "pay:check": "tsx scripts/check-nowpayments.ts",
     "dev:worker": "pnpm --filter @gateway/worker dev",
-    "catalog:seed": "tsx scripts/seed-catalog.ts"
+    "catalog:seed": "tsx scripts/seed-catalog.ts",
+    "dev:web": "pnpm --filter @gateway/web dev",
+    "build": "pnpm --filter @gateway/web build"
   },
   "devDependencies": {
     "@gateway/contracts": "workspace:*",

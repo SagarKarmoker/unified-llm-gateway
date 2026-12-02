@@ -58,6 +58,10 @@ before the process starts (`SKIP_MIGRATIONS=true` to bypass).
 Backups: `docker compose exec postgres pg_dump -U gateway gateway | gzip > backup.sql.gz` on a
 schedule plus a weekly volume snapshot; both copied off-host.
 
+Console: `pnpm build` produces `apps/web/dist`. Serve it from the same origin as the api (reverse
+proxy path `/` → static, `/api|/console|/admin|/v1|/payments` → api) and add that origin to
+`TRUSTED_ORIGINS`. There is no separate Node server for the console (ADR-0011).
+
 ### Public IPN ingress (ADR-0009)
 
 NowPayments needs a public HTTPS callback. Use a **named** Cloudflare tunnel on the VM (outbound

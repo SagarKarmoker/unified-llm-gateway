@@ -61,6 +61,7 @@ docs/
   adr/0008-admin-editable-settings.md
   adr/0009-public-ipn-ingress.md
   adr/0010-db-driven-provider-catalog.md
+  adr/0011-console-spa.md
   01-overview.md              product, actors, scope, NFRs
   02-lifecycle.md             phases, gates, traceability
   03-inception.md             P0

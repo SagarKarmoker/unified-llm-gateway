@@ -45,6 +45,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm db:migrate
       - run: pnpm typecheck
+      - run: pnpm build
       - run: pnpm test:coverage
       - run: pnpm openapi
       - run: git diff --exit-code docs/requirements/contracts/openapi.json
