@@ -35,7 +35,7 @@ evidence.
 
 | Field | Value |
 |---|---|
-| Milestone | M0–M3 done (one real paid IPN pending) · **M4 done** · M5 (launch polish) ~60% |
+| Milestone | M0–M3 done (one real paid IPN pending) · M4 done · **M5 (launch polish) ~80%** |
 | Sprint | 1–4 core complete; live production payments; worker; DB-driven routing; **console shell shipped** |
 | Branch | `main` (trunk-based, PR per lane) |
 | Verified at | 2026-12-02, see §8 |
@@ -84,6 +84,7 @@ worktrees.
 | 2026-12-02 | **S1-E** `/console/me`, `/console/keys`, `/console/usage`, `/v1/credits/balance` | smoke shows 12.500000 after seed |
 | 2026-12-02 | **S1-F** compose verified on host ports 54320/63790, migration script, CI with Postgres+Redis services, `scripts/smoke.sh` | `ci.yml`, smoke PASS |
 | 2026-12-02 | ADR-0004..0006 (SWC metadata, Drizzle + SQL ledger, Better Auth + key split) | `docs/adr/` |
+| 2026-12-02 | Parallel round 4: analytics/invoices, SDK client, backup/restore, chaos workflow, settle CTE + pool knob | 311 tests |
 | 2026-12-02 | Parallel round 3: provider health + console IA, resilience suites, chaos drill, latency round-trip cuts | 283 tests |
 | 2026-12-02 | Fixed from review: concurrent IPN double-audit, ledger deadlock retry, reaper interval overflow, flaky reaper suite | tests |
 | 2026-12-02 | Parallel round 2: admin IP limits, `/v1/embeddings`, SDK+CI integration job, console settings/readiness | 267 tests |
@@ -122,7 +123,7 @@ worktrees.
 | 2026-12-02 | **S2-D** `@gateway/ratelimit` Redis token bucket (Lua, fail-open), `RateLimitGuard` on chat+models with headers | 6 tests; smoke burst rejects |
 | 2026-12-02 | **S2-A** `/v1/chat/completions`: estimate → hold → provider → settle → usage + audit, replay guard, charge capped at hold | 5 gateway tests + smoke charges 12.5 USD balance |
 
-Verification totals: **283 tests / 46 files**, coverage 91.9% stmts / 84.8% branches; container stack (381 MB), embeddings live, provider health, chaos drill documented, live production invoice + public IPN verified, worker run verified, coverage gate green (65/55/60/65), **6 projects typecheck clean**, 9-step end-to-end smoke PASS.
+Verification totals: **311 tests / 48 files**, coverage 92.5% stmts / 85.4% branches; 32 contract paths; analytics, invoices, SDK client, backup/restore verified, live production invoice + public IPN verified, worker run verified, coverage gate green (65/55/60/65), **6 projects typecheck clean**, 9-step end-to-end smoke PASS.
 
 ---
 
@@ -249,7 +250,7 @@ integrator.
 ### Sprint 5+ (remaining v1 scope)
 | ID | Item | Status |
 |---|---|---|
-| S5-1 | Console polish: model browser, provider health, a11y/responsive IA | `done` (charts/invoice history listed in `docs/design/console-notes.md`) |
+| S5-1 | Console polish: model browser, provider health, charts, invoices, paging, a11y | `done` (remaining extras in `docs/design/console-notes.md` §5) |
 | S5-2 | Second live provider with real pricing rules + tokenizer differences | `todo` |
 | S5-3 | Embeddings endpoint | `todo` |
 | S5-4 | Load in CI (`integration` job) done; ≤80 ms overhead NFR still open (TD-36) | `partial` |
@@ -270,7 +271,8 @@ Cards/Stripe, postpaid credit lines, orgs/teams, BYOK, fine-tuning, batch API, o
 | ~~TD-8b~~ | ~~IP limits env-only~~ | resolved: in `platform_settings`, live without restart |
 | ~~TD-38~~ | ~~forwarded headers always trusted~~ | resolved: `TRUST_PROXY_HEADERS=false` buckets on the socket peer |
 | ~~TD-39~~ | ~~readyz does not ping Redis~~ | resolved: bounded Redis ping in `/readyz` |
-| TD-36 | p97.5 best 127 ms (of 335 rps run) vs the ≤80 ms NFR; 2 Redis calls + ledger transactions | prepared statements, single Lua for both buckets |
+| TD-36 | p50 improved (51→45 ms), p97.5 still 120–200 ms vs the ≤80 ms NFR; variance on the dev laptop exceeds the signal | benchmark on a quiet host; prepared statements; single Lua for both buckets |
+| TD-42 | Load measurements on this laptop vary ±40%; NFR verification needs a quiet host | run the benchmark in CI or on the VM before launch |
 | TD-37 | `lastUsedAt` only updates on a key-cache miss (up to 60 s stale) | acceptable; revisit with async touch |
 | ~~TD-3~~ | ~~no compose api service~~ | resolved: prod compose builds/runs api + worker |
 | TD-4 | `seed:credit` is non-idempotent by design | replaced by real top-ups in S3-1 |
@@ -304,7 +306,7 @@ Cards/Stripe, postpaid credit lines, orgs/teams, BYOK, fine-tuning, batch API, o
 | ~~TD-27~~ | ~~reconciliation unscheduled~~ | resolved by S4-D worker |
 | ~~TD-32~~ | ~~pending intents never expire~~ | resolved by `payments.expire` worker task |
 | TD-34 | `ProviderReconciliation` reports 404s for synthetic event ids | keep prod events clean |
-| TD-40 | Console charts, invoice history, usage pagination, route deletion UI not built | listed in `docs/design/console-notes.md` §5 |
+| TD-40 | Console: public model catalog with pricing, provider-health auto-poll, light theme/brand assets not built | listed in `docs/design/console-notes.md` §5 |
 | TD-41 | Chaos drill is manual (`scripts/chaos.sh`), not scheduled | run quarterly / before launch |
 
 ---
@@ -354,7 +356,9 @@ credits) are used and flagged.
 | Command | Result | Date |
 |---|---|---|
 | `pnpm typecheck` | 6/6 projects clean (config, contracts, db, auth, ledger, providers, api) | 2026-12-02 |
-| `pnpm test:coverage` | 283 passed / 283, 46 files; **91.9% stmts / 84.8% branches**, gate 85/80/80/85 | 2026-12-02 |
+| `pnpm test:coverage` | 311 passed / 311, 48 files; **92.5% stmts / 85.4% branches**, gate 85/80/80/85 | 2026-12-02 |
+| console analytics | `usage/daily` zero-filled, `usage?limit/offset/model` with page totals, `invoices` list | 2026-12-02 |
+| latency (median of 3) | 345 rps, p50 45 ms, p97.5 120–200 ms depending on host load | 2026-12-02 |
 | resilience suites | concurrency, reaper race, IPN replay, failure modes: 10 tests, 5 consecutive clean runs | 2026-12-02 |
 | latency (best of 2) | 335 rps, p50 53 ms, p97.5 127 ms, 0 non-2xx after round-trip cuts (run-to-run variance is high) | 2026-12-02 |
 | `/v1/embeddings` live | 2 inputs → 8-dim vectors, billed 4 micro, balance dropped | 2026-12-02 |

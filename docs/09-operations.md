@@ -85,6 +85,7 @@ Start it with `pnpm dev:worker` locally, or the `worker` service in
 | `rate-limit-tuning.md` | Legit users throttled / abuse spike |
 | `deploy-rollback.md` | Bad release |
 | `chaos-drill.md` | Scheduled resilience drill (Redis outage) |
+| `backup-restore.md` | Backup schedule, restore rehearsal |
 
 All runbooks above exist in `docs/operations/runbooks/`; the chaos drill is manual
 (`scripts/chaos.sh`, `CHAOS_CONFIRM=1`). A missing runbook is a launch blocker — keep this table and

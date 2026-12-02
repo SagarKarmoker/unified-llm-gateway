@@ -62,8 +62,9 @@ verified end-to-end: migrations applied, `/readyz` healthy with `paymentsEnviron
 key → `402` without balance → credit → successful completion, and the worker reported
 `matched: true`.
 
-Backups: `docker compose exec postgres pg_dump -U gateway gateway | gzip > backup.sql.gz` on a
-schedule plus a weekly volume snapshot; both copied off-host.
+Backups: `pnpm backup` writes a timestamped gzip dump under `./backups` (or `BACKUP_DIR`);
+`RESTORE_CONFIRM=1 pnpm restore <file>` restores into the compose Postgres. Schedule the backup and
+rehearse a restore before launch (`docs/operations/runbooks/backup-restore.md`).
 
 Console: `pnpm build` produces `apps/web/dist`. Serve it from the same origin as the api (reverse
 proxy path `/` → static, `/api|/console|/admin|/v1|/payments` → api) and add that origin to

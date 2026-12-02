@@ -151,7 +151,85 @@
     "/console/usage": {
       "get": {
         "operationId": "ConsoleUsageController_usage",
-        "summary": "Recent usage records and lifetime totals",
+        "summary": "Paged usage records and lifetime totals",
+        "parameters": [
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Page size, clamped to 1..100 (default 20)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "required": false,
+            "in": "query",
+            "description": "Rows to skip (default 0)",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "model",
+            "required": false,
+            "in": "query",
+            "description": "Exact model alias filter",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "console"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/console/usage/daily": {
+      "get": {
+        "operationId": "ConsoleUsageController_daily",
+        "summary": "Daily request count and charge for a trailing window (UTC days)",
+        "parameters": [
+          {
+            "name": "days",
+            "required": false,
+            "in": "query",
+            "description": "Window length, clamped to 1..90 (default 30)",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "console"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/console/invoices": {
+      "get": {
+        "operationId": "ConsoleInvoicesController_invoices",
+        "summary": "Recent top-up invoices for the current user, newest first",
         "parameters": [],
         "responses": {
           "200": {

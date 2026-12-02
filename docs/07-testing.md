@@ -17,12 +17,12 @@
 | E2E | Signup → key → call → top-up → spend | Playwright + API | happy path + 3 failure paths |
 | Load | 200 rps sustained, 50 concurrent streams | `pnpm load:smoke` (autocannon; the `integration` CI job runs a short pass) | p95 overhead ≤ 80 ms, 0 ledger mismatches |
 
-Current measurement (local, mock provider, 20 connections, 10 s): **321 rps, p50 52 ms, p97.5 152 ms,
-0 non-2xx** after cutting DB round trips (hold upsert-lock, `UPDATE … RETURNING` on settle, one
+Current measurement (local, mock provider, 20 connections, 10 s): **345 rps median, p50 45 ms,
+p97.5 120–200 ms** (host variance is ±40%; treat single runs as indicative) after cutting DB round trips (hold upsert-lock, `UPDATE … RETURNING` on settle, one
 statement for usage+audit). The ≤ 80 ms overhead target is still unmet — remaining cost is the
 ledger transactions plus two Redis calls (per-IP + per-key buckets).
 
-Coverage: **89.2% statements / 84.6% branches / 86.6% functions**, thresholds locked at 85/80/80/85.
+Coverage: **92.5% statements / 85.4% branches / 82.7% functions**, thresholds locked at 85/80/80/85.
 Excluded from coverage with reasons in `vitest.config.ts`: the browser bundle (`apps/web`),
 composition roots (`main.ts`, modules, tokens), decorator-only DTOs, and the DB schema/migrations
 (covered by integration suites, not unit tests). Coverage: **75.9% statements / 83.1% branches** (target 80%, TD-1b). The ≤ 80 ms overhead target is not met yet; the remaining cost is the per-request ledger
