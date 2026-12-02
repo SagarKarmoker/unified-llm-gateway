@@ -2,12 +2,14 @@
   "name": "@gateway/sdk",
   "version": "0.0.0",
   "private": true,
-  "description": "Generated TypeScript types for the Unified LLM Gateway HTTP contract",
+  "description": "Typed TypeScript client and generated contract types for the Unified LLM Gateway",
   "main": "./src/index.ts",
   "types": "./src/index.ts",
+  "sideEffects": false,
   "scripts": {
     "generate": "openapi-typescript ../../docs/requirements/contracts/openapi.json -o src/schema.d.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --root ../.. packages/sdk/src"
   },
   "devDependencies": {
     "openapi-typescript": "^7.13.0"

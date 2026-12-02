@@ -1,0 +1,127 @@
+name: chaos
+
+# Manual only. This workflow stops a container, so it must never be a PR or push trigger:
+# it runs the Redis-outage drill (docs/operations/runbooks/chaos-drill.md) against a throwaway
+# stack on the runner and proves that readiness degrades, liveness does not, and the request path
+# keeps serving while the cache is gone.
+#
+# It is a separate file from ci.yml on purpose: ci.yml is the gate every change must pass, this is
+# an operator-initiated drill with different failure semantics (a failed drill is an investigation,
+# not a broken build).
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: chaos-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  redis-outage:
+    name: redis outage drill
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Dev compose stack (infra/docker/compose/docker-compose.yml) publishes 54320/63790.
+      DATABASE_URL: postgres://gateway:gateway@localhost:54320/gateway
+      REDIS_URL: redis://localhost:63790
+      BETTER_AUTH_SECRET: chaos-only-secret-at-least-32-characters-long
+      PAYMENTS_PROVIDER: mock
+      ALLOW_LIVE_PAYMENTS: 'false'
+      NODE_ENV: test
+      # What scripts/chaos.sh should touch: the compose stack started above, one service.
+      COMPOSE_FILE: infra/docker/compose/docker-compose.yml
+      SERVICE: redis
+      BASE_URL: http://localhost:3000
+      READY_TIMEOUT: '10'
+      RESTART_TIMEOUT: '60'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: start postgres + redis
+        # --wait blocks until both healthchecks pass, so nothing below races a starting database.
+        run: docker compose -f infra/docker/compose/docker-compose.yml up -d --wait postgres redis
+
+      - name: compose ps
+        run: docker compose -f infra/docker/compose/docker-compose.yml ps
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: migrate
+        run: pnpm db:migrate
+
+      - name: seed catalog
+        # The drill only reads /v1/models, but seeding proves the request path reaches a real route.
+        run: pnpm catalog:seed
+
+      - name: start api
+        run: |
+          node -r @swc-node/register apps/api/src/main.ts > /tmp/api.log 2>&1 &
+          echo "api pid $!"
+
+      - name: wait for api
+        run: |
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://localhost:3000/healthz > /dev/null; then
+              echo "api ready after ${attempt}s"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "api did not become ready within 60s" >&2
+          cat /tmp/api.log >&2
+          exit 1
+
+      - name: baseline readiness
+        # Not a substitute for the drill's own assertions: this makes it obvious in the log whether a
+        # failed drill started from a healthy platform or from a broken one.
+        run: |
+          curl -fsS http://localhost:3000/readyz | tee /tmp/readyz-before.json
+          curl -fsS http://localhost:3000/v1/models -o /dev/null -w 'models baseline: %{http_code}\n'
+
+      - name: redis outage drill
+        run: CHAOS_CONFIRM=1 ./scripts/chaos.sh
+
+      - name: readiness after recovery
+        if: always()
+        run: |
+          curl -fsS http://localhost:3000/readyz > /tmp/readyz-after.json || true
+          cat /tmp/readyz-after.json
+          docker compose -f infra/docker/compose/docker-compose.yml ps
+
+      - name: collect logs
+        if: failure()
+        run: |
+          mkdir -p /tmp/chaos-logs
+          cp /tmp/api.log /tmp/chaos-logs/api.log 2>/dev/null || true
+          cp /tmp/readyz-before.json /tmp/chaos-logs/ 2>/dev/null || true
+          cp /tmp/readyz-after.json /tmp/chaos-logs/ 2>/dev/null || true
+          docker compose -f infra/docker/compose/docker-compose.yml logs --no-color --tail 200 \
+            > /tmp/chaos-logs/compose.log 2>&1 || true
+
+      - name: upload api log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chaos-api-log
+          path: /tmp/chaos-logs/
+          retention-days: 7
+          if-no-files-found: warn
+
+      - name: stop the stack
+        if: always()
+        # The drill's EXIT trap restarts redis; this only removes the containers. Volumes are kept
+        # by default (`down` without `-v`), so a failed drill leaves the data in place for reruns.
+        run: docker compose -f infra/docker/compose/docker-compose.yml down

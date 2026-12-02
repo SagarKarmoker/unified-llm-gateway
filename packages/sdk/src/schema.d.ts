@@ -114,8 +114,42 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Recent usage records and lifetime totals */
+        /** Paged usage records and lifetime totals */
         get: operations["ConsoleUsageController_usage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/console/usage/daily": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Daily request count and charge for a trailing window (UTC days) */
+        get: operations["ConsoleUsageController_daily"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/console/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recent top-up invoices for the current user, newest first */
+        get: operations["ConsoleInvoicesController_invoices"];
         put?: never;
         post?: never;
         delete?: never;
@@ -779,6 +813,50 @@ export interface operations {
         };
     };
     ConsoleUsageController_usage: {
+        parameters: {
+            query?: {
+                /** @description Page size, clamped to 1..100 (default 20) */
+                limit?: string;
+                /** @description Rows to skip (default 0) */
+                offset?: string;
+                /** @description Exact model alias filter */
+                model?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ConsoleUsageController_daily: {
+        parameters: {
+            query?: {
+                /** @description Window length, clamped to 1..90 (default 30) */
+                days?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ConsoleInvoicesController_invoices: {
         parameters: {
             query?: never;
             header?: never;
