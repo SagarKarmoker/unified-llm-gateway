@@ -41,7 +41,7 @@ export class ChatController {
         id: completion.id,
         object: 'chat.completion',
         created: Math.floor(Date.now() / 1000),
-        model: completion.model,
+        model: body.model,
         choices: [
           {
             index: 0,

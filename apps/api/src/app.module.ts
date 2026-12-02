@@ -5,6 +5,7 @@ import { CircuitBreaker as ProviderCircuitBreaker } from '@gateway/providers';
 import { GatewayService } from './gateway/gateway.service';
 import { RateLimitGuard } from './ratelimit/rate-limit.guard';
 import { ChatController } from './gateway/chat.controller';
+import { EmbeddingsController } from './gateway/embeddings.controller';
 import { CreditsController } from './credits/credits.controller';
 import { ConsoleUsageController } from './console/usage.controller';
 import { DbModule } from './db.module';
@@ -46,6 +47,7 @@ import type { LedgerPort } from '@gateway/ledger';
     ConsoleUsageController,
     CreditsController,
     ChatController,
+    EmbeddingsController,
     MetricsController,
     AdminController,
     PaymentsController,

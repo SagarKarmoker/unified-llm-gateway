@@ -1,3 +1,4 @@
+import type { EmbeddingRequest, NormalizedEmbedding } from './embeddings';
 import type {
   ChatCompletionRequest,
   NormalizedChunk,
@@ -43,4 +44,12 @@ export interface LlmProvider extends ChatPort, StreamPort, ProviderHealthPort {
    * Pricing must be deterministic for the same usage, so the ledger can be replayed.
    */
   estimateCostMicro(usage: TokenUsage, modelId: string): bigint;
+  /**
+   * Optional capability (ISP): only providers that can embed implement it. Routing filters on
+   * presence, so a provider without it cannot serve `/v1/embeddings`.
+   */
+  embeddings?(
+    request: EmbeddingRequest,
+    signal: AbortSignal,
+  ): Promise<NormalizedEmbedding>;
 }

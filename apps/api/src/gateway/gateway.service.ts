@@ -10,7 +10,14 @@ import {
 import { InsufficientFundsError, InvalidHoldError, type LedgerPort } from '@gateway/ledger';
 import type { SqlClient } from '@gateway/ledger';
 import { metrics } from '@gateway/observability';
-import type { CircuitBreaker, LlmProvider } from '@gateway/providers';
+import {
+  hasEmbeddings,
+  type CircuitBreaker,
+  type EmbeddingRequest,
+  type EmbeddingsPort,
+  type LlmProvider,
+  type NormalizedEmbedding,
+} from '@gateway/providers';
 
 /** Anything that can list providers for an alias (registry or DB-backed holder). */
 export interface ProviderResolver {
@@ -30,6 +37,15 @@ export interface CompleteInput {
   readonly signal?: AbortSignal;
 }
 
+/** Same money path as `CompleteInput`, minus the completion half of the bill. */
+export interface EmbedInput {
+  readonly userId: string;
+  readonly apiKeyId: string;
+  readonly requestId: string;
+  readonly request: EmbeddingRequest;
+  readonly signal?: AbortSignal;
+}
+
 /** Pricing/limits are admin-editable, so they are resolved per request. */
 export interface PricingPort {
   marginBps(modelId: string): Promise<number>;
@@ -45,6 +61,16 @@ export interface CompletionResult {
   readonly provider: string;
 }
 
+export interface EmbeddingResult {
+  readonly embedding: NormalizedEmbedding;
+  readonly chargedMicro: bigint;
+  readonly requestId: string;
+  readonly provider: string;
+}
+
+/** A provider that can embed: `LlmProvider` plus the optional embeddings port. */
+type EmbeddingProvider = LlmProvider & EmbeddingsPort;
+
 /** Rough token estimate used only to size the initial hold. */
 export function estimateTokens(text: string): number {
   return Math.max(1, Math.ceil(text.length / 4));
@@ -52,6 +78,14 @@ export function estimateTokens(text: string): number {
 
 export function estimatePromptTokens(request: ChatCompletionRequest): number {
   return request.messages.reduce((total, message) => total + estimateTokens(message.content), 0);
+}
+
+/** Embeddings bill prompt tokens only; the estimate sizes the hold, the provider reports the bill. */
+export function estimateEmbedPromptTokens(request: EmbeddingRequest): number {
+  return Math.max(
+    1,
+    request.input.reduce((total, text) => total + estimateTokens(text), 0),
+  );
 }
 
 /**
@@ -77,7 +111,7 @@ export class GatewayService {
     await this.assertNotReplayed(input.requestId);
     const candidates = this.candidatesFor(input.request.model);
     await this.assertPricing(candidates, input.request.model);
-    const hold = await this.acquireHold(input, candidates[0]!);
+    const hold = await this.acquireHold(input, await this.estimatePrice(input.request, candidates[0]!));
 
     const failures: string[] = [];
     for (const provider of candidates) {
@@ -85,6 +119,56 @@ export class GatewayService {
         const completion = await provider.chat(input.request, AbortSignal.timeout(this.timeoutMs));
         this.breaker?.recordSuccess(provider.id);
         return this.finalize(input, provider, completion, hold, false);
+      } catch (error) {
+        this.breaker?.recordFailure(provider.id);
+        failures.push(`${provider.id}: ${error instanceof Error ? error.message : 'unknown'}`);
+      }
+    }
+
+    await this.ledger.settle(hold.id, 0n);
+    throw new GatewayError('provider_unavailable', 'All providers failed', { attempts: failures });
+  }
+
+  /**
+   * Embeddings follow the same money path as `complete`: replay check → resolve providers →
+   * pricing guard → hold → provider call → settle → usage record.
+   *
+   * Two deliberate differences: the hold is sized from prompt tokens with a zero completion
+   * budget (there is nothing else to bill), and the capability check happens *before* the hold so
+   * a model that cannot embed never reserves credit.
+   */
+  async embed(input: EmbedInput): Promise<EmbeddingResult> {
+    await this.assertNotReplayed(input.requestId);
+    const candidates = this.candidatesFor(input.request.model).filter(hasEmbeddings);
+    if (candidates.length === 0) {
+      throw new GatewayError(
+        'model_not_allowed',
+        `Model "${input.request.model}" does not support embeddings`,
+        { model: input.request.model },
+      );
+    }
+    await this.assertPricing(candidates, input.request.model);
+
+    const hold = await this.acquireHold(
+      input,
+      await this.priceFor(
+        input.request.model,
+        { promptTokens: estimateEmbedPromptTokens(input.request), completionTokens: 0 },
+        candidates[0]!,
+      ),
+    );
+
+    const signal = input.signal
+      ? AbortSignal.any([input.signal, AbortSignal.timeout(this.timeoutMs)])
+      : AbortSignal.timeout(this.timeoutMs);
+
+    const failures: string[] = [];
+    for (const provider of candidates) {
+      try {
+        const embedding = await provider.embeddings(input.request, signal);
+        this.breaker?.recordSuccess(provider.id);
+        // Not awaited inside the try: a settlement failure must not fail over and bill twice.
+        return this.finalizeEmbedding(input, provider, embedding, hold);
       } catch (error) {
         this.breaker?.recordFailure(provider.id);
         failures.push(`${provider.id}: ${error instanceof Error ? error.message : 'unknown'}`);
@@ -106,7 +190,7 @@ export class GatewayService {
     await this.assertNotReplayed(input.requestId);
     const candidates = this.candidatesFor(input.request.model);
     await this.assertPricing(candidates, input.request.model);
-    const hold = await this.acquireHold(input, candidates[0]!);
+    const hold = await this.acquireHold(input, await this.estimatePrice(input.request, candidates[0]!));
 
     const signal = input.signal
       ? AbortSignal.any([input.signal, AbortSignal.timeout(this.timeoutMs)])
@@ -209,8 +293,10 @@ export class GatewayService {
     };
   }
 
-  private async acquireHold(input: CompleteInput, provider: LlmProvider) {
-    const holdAmount = await this.estimatePrice(input.request, provider);
+  private async acquireHold(
+    input: { readonly userId: string; readonly requestId: string },
+    holdAmount: bigint,
+  ) {
     try {
       return await this.ledger.hold({
         userId: input.userId,
@@ -235,14 +321,96 @@ export class GatewayService {
     hold: { id: string; amountMicro: bigint },
     aborted: boolean,
   ): Promise<CompletionResult> {
-    const costMicro = await (this.pricing
-      ? this.pricing.costMicro(input.request.model, completion.usage, (usage) =>
-          provider.estimateCostMicro(usage, input.request.model),
-        )
-      : Promise.resolve(provider.estimateCostMicro(completion.usage, input.request.model)));
-    const marginBps = this.pricing
-      ? await this.pricing.marginBps(input.request.model)
-      : this.marginBps;
+    const charge = await this.charge({
+      provider,
+      modelId: input.request.model,
+      usage: completion.usage,
+      hold,
+      requestId: input.requestId,
+      outcome: aborted ? 'aborted' : 'ok',
+    });
+
+    await this.recordOutcome({
+      userId: input.userId,
+      apiKeyId: input.apiKeyId,
+      requestId: input.requestId,
+      model: input.request.model,
+      provider,
+      usage: completion.usage,
+      ...charge,
+      auditAction: aborted ? 'chat.completion.aborted' : 'chat.completion',
+      metadata: { finishReason: completion.finishReason },
+    });
+
+    return {
+      completion,
+      chargedMicro: charge.chargedMicro,
+      requestId: input.requestId,
+      aborted,
+      provider: provider.id,
+    };
+  }
+
+  /**
+   * Embeddings settle like a completion with `completionTokens: 0`: the provider reports prompt
+   * tokens, the same price/margin/cap rules apply, and one usage row + one audit row are written.
+   */
+  private async finalizeEmbedding(
+    input: EmbedInput,
+    provider: EmbeddingProvider,
+    embedding: NormalizedEmbedding,
+    hold: { id: string; amountMicro: bigint },
+  ): Promise<EmbeddingResult> {
+    const usage: TokenUsage = {
+      promptTokens: embedding.usage.promptTokens,
+      completionTokens: 0,
+    };
+    const charge = await this.charge({
+      provider,
+      modelId: input.request.model,
+      usage,
+      hold,
+      requestId: input.requestId,
+      outcome: 'ok',
+    });
+
+    await this.recordOutcome({
+      userId: input.userId,
+      apiKeyId: input.apiKeyId,
+      requestId: input.requestId,
+      model: input.request.model,
+      provider,
+      usage,
+      ...charge,
+      auditAction: 'embeddings.create',
+      metadata: {
+        inputs: embedding.embeddings.length,
+        dimensions: embedding.embeddings[0]?.length ?? 0,
+      },
+    });
+
+    return {
+      embedding,
+      chargedMicro: charge.chargedMicro,
+      requestId: input.requestId,
+      provider: provider.id,
+    };
+  }
+
+  /**
+   * Prices the usage, caps the charge at the reserved amount, settles the hold and emits the
+   * metrics every billable request shares. Never charges more than was held.
+   */
+  private async charge(params: {
+    provider: LlmProvider;
+    modelId: string;
+    usage: TokenUsage;
+    hold: { id: string; amountMicro: bigint };
+    requestId: string;
+    outcome: 'ok' | 'aborted';
+  }): Promise<{ costMicro: bigint; chargedMicro: bigint; shortfallMicro: bigint }> {
+    const { provider, modelId, usage, hold, requestId, outcome } = params;
+    const { costMicro, marginBps } = await this.costAndMargin(modelId, usage, provider);
     const priceMicro = applyMargin(costMicro, marginBps);
     const chargedMicro = priceMicro > hold.amountMicro ? hold.amountMicro : priceMicro;
 
@@ -250,32 +418,31 @@ export class GatewayService {
       await this.ledger.settle(hold.id, chargedMicro);
     } catch (error) {
       if (error instanceof InvalidHoldError) {
-        throw new GatewayError('internal_error', 'Ledger settlement failed', {
-          requestId: input.requestId,
-        });
+        throw new GatewayError('internal_error', 'Ledger settlement failed', { requestId });
       }
       throw error;
     }
 
-    metrics.increment('gateway_requests_total', {
-      provider: provider.id,
-      model: input.request.model,
-      outcome: aborted ? 'aborted' : 'ok',
-    });
+    metrics.increment('gateway_requests_total', { provider: provider.id, model: modelId, outcome });
     metrics.increment('gateway_charged_micro_total', { provider: provider.id }, Number(chargedMicro));
-    metrics.increment('gateway_tokens_total', { provider: provider.id, kind: 'prompt' }, completion.usage.promptTokens);
-    metrics.increment('gateway_tokens_total', { provider: provider.id, kind: 'completion' }, completion.usage.completionTokens);
+    metrics.increment('gateway_tokens_total', { provider: provider.id, kind: 'prompt' }, usage.promptTokens);
+    metrics.increment('gateway_tokens_total', { provider: provider.id, kind: 'completion' }, usage.completionTokens);
 
-    const shortfallMicro = priceMicro - chargedMicro;
-    await this.recordOutcome(input, provider, completion, costMicro, chargedMicro, shortfallMicro, aborted);
+    return { costMicro, chargedMicro, shortfallMicro: priceMicro - chargedMicro };
+  }
 
-    return {
-      completion,
-      chargedMicro,
-      requestId: input.requestId,
-      aborted,
-      provider: provider.id,
-    };
+  /** Pricing rule when one is configured, adapter estimate otherwise (ADR-0008). */
+  private async costAndMargin(
+    modelId: string,
+    usage: TokenUsage,
+    provider: LlmProvider,
+  ): Promise<{ costMicro: bigint; marginBps: number }> {
+    const fallback = (value: TokenUsage) => provider.estimateCostMicro(value, modelId);
+    const costMicro = this.pricing
+      ? await this.pricing.costMicro(modelId, usage, fallback)
+      : fallback(usage);
+    const marginBps = this.pricing ? await this.pricing.marginBps(modelId) : this.marginBps;
+    return { costMicro, marginBps };
   }
 
   private async assertNotReplayed(requestId: string): Promise<void> {
@@ -294,35 +461,48 @@ export class GatewayService {
   ): Promise<bigint> {
     const promptTokens = estimatePromptTokens(request);
     const completionBudget = Math.min(request.max_tokens ?? 512, 8_192);
-    const usage = { promptTokens, completionTokens: completionBudget };
-    const fallback = (input: TokenUsage) => provider.estimateCostMicro(input, request.model);
-    const cost = this.pricing
-      ? await this.pricing.costMicro(request.model, usage, fallback)
-      : fallback(usage);
-    const marginBps = this.pricing ? await this.pricing.marginBps(request.model) : this.marginBps;
-    return applyMargin(cost, marginBps);
+    return this.priceFor(
+      request.model,
+      { promptTokens, completionTokens: completionBudget },
+      provider,
+    );
+  }
+
+  /** Shared by hold and settle so one usage shape cannot be priced two different ways. */
+  private async priceFor(
+    modelId: string,
+    usage: TokenUsage,
+    provider: LlmProvider,
+  ): Promise<bigint> {
+    const { costMicro, marginBps } = await this.costAndMargin(modelId, usage, provider);
+    return applyMargin(costMicro, marginBps);
   }
 
   /**
    * Usage row and audit row in one statement: a single round trip, and either both land or
    * neither does. `request_id` is unique, so a replay also fails here as a last line of defence.
    */
-  private async recordOutcome(
-    input: CompleteInput,
-    provider: LlmProvider,
-    completion: NormalizedCompletion,
-    costMicro: bigint,
-    chargedMicro: bigint,
-    shortfallMicro: bigint,
-    aborted: boolean,
-  ): Promise<void> {
+  private async recordOutcome(params: {
+    userId: string;
+    apiKeyId: string;
+    requestId: string;
+    model: string;
+    provider: LlmProvider;
+    usage: TokenUsage;
+    costMicro: bigint;
+    chargedMicro: bigint;
+    shortfallMicro: bigint;
+    auditAction: string;
+    metadata?: Record<string, unknown>;
+  }): Promise<void> {
+    const { userId, apiKeyId, requestId, model, provider, usage } = params;
     const metadata = JSON.stringify({
-      apiKeyId: input.apiKeyId,
+      apiKeyId,
       provider: provider.id,
-      model: input.request.model,
-      finishReason: completion.finishReason,
-      chargedMicro: chargedMicro.toString(),
-      ...(shortfallMicro > 0n ? { shortfallMicro: shortfallMicro.toString() } : {}),
+      model,
+      chargedMicro: params.chargedMicro.toString(),
+      ...(params.shortfallMicro > 0n ? { shortfallMicro: params.shortfallMicro.toString() } : {}),
+      ...(params.metadata ?? {}),
     });
 
     try {
@@ -341,22 +521,22 @@ export class GatewayService {
          SELECT 1 FROM usage, audit`,
         [
           `usage_${randomUUID()}`,
-          input.userId,
-          input.requestId,
-          input.request.model,
+          userId,
+          requestId,
+          model,
           provider.id,
-          completion.usage.promptTokens,
-          completion.usage.completionTokens,
-          costMicro.toString(),
-          chargedMicro.toString(),
+          usage.promptTokens,
+          usage.completionTokens,
+          params.costMicro.toString(),
+          params.chargedMicro.toString(),
           `audit_${randomUUID()}`,
-          aborted ? 'chat.completion.aborted' : 'chat.completion',
+          params.auditAction,
           metadata,
         ],
       );
     } catch (error) {
       console.error('outcome_record_insert_failed', {
-        requestId: input.requestId,
+        requestId,
         error: error instanceof Error ? error.message : String(error),
       });
       throw new GatewayError('internal_error', 'Usage recording failed after settlement');

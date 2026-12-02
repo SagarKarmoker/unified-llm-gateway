@@ -4,15 +4,18 @@ import type {
   NormalizedCompletion,
   TokenUsage,
 } from '@gateway/contracts';
+import type { EmbeddingRequest, EmbeddingsPort, NormalizedEmbedding } from './embeddings';
 import type { LlmProvider, ProviderHealth } from './provider';
 
 const ECHO_PREFIX = 'mock/';
+/** Small enough to eyeball, big enough to keep vectors distinguishable. */
+export const MOCK_EMBEDDING_DIMENSIONS = 8;
 
 /**
  * Deterministic provider used for local dev, CI and E2E. No network, no timers,
  * so token counts and costs are stable across runs.
  */
-export class MockProvider implements LlmProvider {
+export class MockProvider implements LlmProvider, EmbeddingsPort {
   readonly id = 'mock';
 
   constructor(private readonly pricePerTokenMicro: bigint = 1n) {}
@@ -57,6 +60,25 @@ export class MockProvider implements LlmProvider {
     };
   }
 
+  /**
+   * Deterministic vectors: the same text always yields the same 8 numbers, so local dev, CI and
+   * E2E can assert on them. Values are L2-normalized like a real embedding, but derived only from
+   * a character hash — no network, no model, no randomness.
+   */
+  async embeddings(
+    request: EmbeddingRequest,
+    _signal?: AbortSignal,
+  ): Promise<NormalizedEmbedding> {
+    return {
+      model: request.model,
+      provider: this.id,
+      embeddings: request.input.map((text) => embeddingFor(text)),
+      usage: {
+        promptTokens: request.input.reduce((total, text) => total + this.countTokens(text), 0),
+      },
+    };
+  }
+
   async health(): Promise<ProviderHealth> {
     return { providerId: this.id, healthy: true, checkedAt: new Date().toISOString() };
   }
@@ -85,4 +107,17 @@ export class MockProvider implements LlmProvider {
   private idFor(request: ChatCompletionRequest): string {
     return `mockcmpl_${this.countTokens(JSON.stringify(request.messages))}`;
   }
+}
+
+/** Char-hash → L2-normalized vector. Empty text maps to the zero vector, deterministically. */
+function embeddingFor(text: string): readonly number[] {
+  const buckets = new Array<number>(MOCK_EMBEDDING_DIMENSIONS).fill(0);
+  for (let index = 0; index < text.length; index += 1) {
+    const code = text.charCodeAt(index);
+    const bucket = (code + index) % MOCK_EMBEDDING_DIMENSIONS;
+    buckets[bucket] = (buckets[bucket] ?? 0) + ((code % 31) + 1);
+  }
+  const magnitude = Math.sqrt(buckets.reduce((total, value) => total + value * value, 0));
+  if (magnitude === 0) return buckets.map(() => 0);
+  return buckets.map((value) => Math.round((value / magnitude) * 1e6) / 1e6);
 }

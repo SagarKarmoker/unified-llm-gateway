@@ -1,4 +1,5 @@
 import type { ChatCompletionRequest, NormalizedChunk } from '@gateway/contracts';
+import { hasEmbeddings, type EmbeddingRequest, type NormalizedEmbedding } from './embeddings';
 import type { LlmProvider, ProviderHealth } from './provider';
 
 /**
@@ -12,7 +13,21 @@ export class ConfiguredProvider implements LlmProvider {
     private readonly aliases: ReadonlyMap<string, string>,
     readonly id: string = inner.id,
     private readonly routePriority: ReadonlyMap<string, number> = new Map(),
-  ) {}
+  ) {
+    if (hasEmbeddings(inner)) {
+      this.embeddings = (request, signal) =>
+        inner.embeddings({ ...request, model: this.mapModel(request.model) }, signal);
+    }
+  }
+
+  /**
+   * Forwarded only when the inner provider can embed. Presence is the capability signal, so an
+   * unconditional stub would make every alias look embeddable.
+   */
+  readonly embeddings?: (
+    request: EmbeddingRequest,
+    signal: AbortSignal,
+  ) => Promise<NormalizedEmbedding>;
 
   /** Lower value is tried first; falls back to a large number when unset. */
   priorityFor(alias: string): number {

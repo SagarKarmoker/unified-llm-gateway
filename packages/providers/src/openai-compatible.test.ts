@@ -67,6 +67,73 @@ describe('OpenAiCompatibleProvider', () => {
     ).rejects.toThrow(/429/);
   });
 
+  it('maps an embeddings response and preserves request order', async () => {
+    let seen: { url: string; init: RequestInit } | undefined;
+    globalThis.fetch = (async (url: string, init: RequestInit) => {
+      seen = { url: String(url), init };
+      return new Response(
+        JSON.stringify({
+          model: 'text-embedding-3-small',
+          object: 'list',
+          data: [
+            { object: 'embedding', index: 1, embedding: [0.3, 0.4] },
+            { object: 'embedding', index: 0, embedding: [0.1, 0.2] },
+          ],
+          usage: { prompt_tokens: 7, total_tokens: 7 },
+        }),
+        { status: 200 },
+      );
+    }) as unknown as typeof fetch;
+
+    const provider = new OpenAiCompatibleProvider({
+      id: 'oai',
+      baseUrl: 'https://api.example.com/v1/',
+      apiKey: 'secret',
+    });
+    const result = await provider.embeddings(
+      { model: 'text-embedding-3-small', input: ['one', 'two'] },
+      new AbortController().signal,
+    );
+
+    expect(seen!.url).toBe('https://api.example.com/v1/embeddings');
+    expect((seen!.init.headers as Record<string, string>).authorization).toBe('Bearer secret');
+    expect(JSON.parse(String(seen!.init.body))).toEqual({
+      model: 'text-embedding-3-small',
+      input: ['one', 'two'],
+    });
+    expect(result).toMatchObject({
+      model: 'text-embedding-3-small',
+      provider: 'oai',
+      embeddings: [
+        [0.1, 0.2],
+        [0.3, 0.4],
+      ],
+      usage: { promptTokens: 7 },
+    });
+  });
+
+  it('estimates prompt tokens when the provider omits usage', async () => {
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify({ data: [{ index: 0, embedding: [1] }] }), {
+        status: 200,
+      })) as unknown as typeof fetch;
+
+    const provider = new OpenAiCompatibleProvider({ id: 'oai', baseUrl: 'https://api.example.com/v1' });
+    const result = await provider.embeddings(
+      { model: 'm', input: ['12345678'] },
+      new AbortController().signal,
+    );
+    expect(result.usage).toEqual({ promptTokens: 2 });
+  });
+
+  it('throws on a non-2xx embeddings response', async () => {
+    globalThis.fetch = (async () => new Response('nope', { status: 400 })) as unknown as typeof fetch;
+    const provider = new OpenAiCompatibleProvider({ id: 'oai', baseUrl: 'https://api.example.com/v1' });
+    await expect(
+      provider.embeddings({ model: 'm', input: ['x'] }, new AbortController().signal),
+    ).rejects.toThrow(/400/);
+  });
+
   it('parses SSE chunks and yields terminal usage', async () => {
     globalThis.fetch = (async () =>
       sseResponse([

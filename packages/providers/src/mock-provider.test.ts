@@ -39,6 +39,45 @@ describe('MockProvider', () => {
   });
 });
 
+describe('MockProvider embeddings', () => {
+  it('returns deterministic 8-dimension vectors in input order', async () => {
+    const provider = new MockProvider();
+    const request = { model: 'mock/embed', input: ['hello', 'world'] };
+
+    const first = await provider.embeddings(request, new AbortController().signal);
+    const second = await provider.embeddings(request, new AbortController().signal);
+
+    expect(first).toEqual(second);
+    expect(first.model).toBe('mock/embed');
+    expect(first.provider).toBe('mock');
+    expect(first.embeddings).toHaveLength(2);
+    for (const vector of first.embeddings) {
+      expect(vector).toHaveLength(8);
+      expect(vector.every((value) => Number.isFinite(value))).toBe(true);
+    }
+    expect(first.embeddings[0]).not.toEqual(first.embeddings[1]);
+  });
+
+  it('normalizes non-empty vectors to unit length', async () => {
+    const provider = new MockProvider();
+    const { embeddings } = await provider.embeddings(
+      { model: 'mock/embed', input: ['normalize me'] },
+      new AbortController().signal,
+    );
+    const magnitude = Math.sqrt(embeddings[0]!.reduce((total, value) => total + value * value, 0));
+    expect(magnitude).toBeCloseTo(1, 4);
+  });
+
+  it('reports prompt tokens only, with no completion side', async () => {
+    const provider = new MockProvider();
+    const result = await provider.embeddings(
+      { model: 'mock/embed', input: ['hello world'] },
+      new AbortController().signal,
+    );
+    expect(result.usage).toEqual({ promptTokens: 3 });
+  });
+});
+
 describe('ProviderRegistry', () => {
   it('resolves the first provider that supports the model', () => {
     const mock = new MockProvider();

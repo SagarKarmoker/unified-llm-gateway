@@ -227,6 +227,45 @@
         ]
       }
     },
+    "/v1/embeddings": {
+      "post": {
+        "operationId": "EmbeddingsController_create",
+        "summary": "Create embeddings (billed per prompt token)",
+        "parameters": [
+          {
+            "name": "x-request-id",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmbeddingsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "embeddings"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/metrics": {
       "get": {
         "operationId": "MetricsController_render",
@@ -919,6 +958,33 @@
           "messages"
         ]
       },
+      "EmbeddingsDto": {
+        "type": "object",
+        "properties": {
+          "model": {
+            "type": "string",
+            "example": "mock/embed"
+          },
+          "input": {
+            "description": "Text to embed: a single string or up to 2048 strings",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        },
+        "required": [
+          "model",
+          "input"
+        ]
+      },
       "UpsertProviderDto": {
         "type": "object",
         "properties": {
@@ -1073,6 +1139,14 @@
           "rateLimitPerMinute": {
             "type": "number",
             "description": "Sustained requests per minute per API key"
+          },
+          "rateLimitIpBurst": {
+            "type": "number",
+            "description": "Token bucket size per client IP (pre-auth)"
+          },
+          "rateLimitIpPerMinute": {
+            "type": "number",
+            "description": "Sustained requests per minute per client IP (pre-auth)"
           },
           "minTopupMicro": {
             "type": "string",

@@ -5,6 +5,7 @@ import type {
   TokenUsage,
 } from '@gateway/contracts';
 import type { LlmProvider, ProviderHealth } from './provider';
+import type { EmbeddingRequest, EmbeddingsPort, NormalizedEmbedding } from './embeddings';
 
 export interface OpenAiCompatibleConfig {
   readonly id: string;
@@ -25,7 +26,7 @@ interface OpenAiUsage {
  * `requiresPricing` is set because the platform cannot know an arbitrary provider's prices —
  * billing must come from `pricing_rules` instead of a guess.
  */
-export class OpenAiCompatibleProvider implements LlmProvider {
+export class OpenAiCompatibleProvider implements LlmProvider, EmbeddingsPort {
   readonly id: string;
   readonly requiresPricing = true;
   private readonly baseUrl: string;
@@ -155,6 +156,45 @@ export class OpenAiCompatibleProvider implements LlmProvider {
   /** Arbitrary provider prices are unknown; billing must resolve a pricing rule (ADR-0008). */
   estimateCostMicro(): bigint {
     return 0n;
+  }
+
+  /**
+   * OpenAI-shaped embedding call. `data[].index` may arrive in any order, so the vectors are
+   * sorted back into request order before they leave the adapter.
+   */
+  async embeddings(
+    request: EmbeddingRequest,
+    signal: AbortSignal,
+  ): Promise<NormalizedEmbedding> {
+    const response = await fetch(`${this.baseUrl}/embeddings`, {
+      method: 'POST',
+      headers: this.headers(),
+      body: JSON.stringify({ model: request.model, input: request.input }),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(this.timeoutMs)]),
+    });
+
+    if (!response.ok) {
+      throw new Error(
+        `provider ${this.id} returned ${response.status}: ${(await response.text()).slice(0, 200)}`,
+      );
+    }
+
+    const body = (await response.json()) as {
+      model?: string;
+      data?: { embedding?: number[]; index?: number }[];
+      usage?: { prompt_tokens?: number; total_tokens?: number };
+    };
+
+    const rows = [...(body.data ?? [])].sort((left, right) => (left.index ?? 0) - (right.index ?? 0));
+
+    return {
+      model: body.model ?? request.model,
+      provider: this.id,
+      embeddings: rows.map((row) => row.embedding ?? []),
+      usage: {
+        promptTokens: body.usage?.prompt_tokens ?? estimateTokens(request.input.join(' ')),
+      },
+    };
   }
 
   private headers(): Record<string, string> {
