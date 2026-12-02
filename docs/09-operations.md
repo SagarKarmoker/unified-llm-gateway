@@ -42,7 +42,6 @@ Dashboards live in the observability tool and are linked from this document when
 | Runbook | Trigger |
 |---|---|
 | `provider-outage.md` | Circuit opens, provider 5xx spike |
-| `ledger-mismatch.md` | Reconciler reports a difference |
 | `payments-ipn-failure.md` | Webhook failures, lag > 5 min, uncredited payments |
 | `ledger-mismatch.md` | Reconciler reports a difference |
 | `hold-leak.md` | Stale `open` holds, reserved balance not returning |
@@ -51,6 +50,10 @@ Dashboards live in the observability tool and are linked from this document when
 | `key-compromise.md` | Leaked key reported |
 | `rate-limit-tuning.md` | Legit users throttled / abuse spike |
 | `deploy-rollback.md` | Bad release |
+
+Written so far: `hold-leak`, `ledger-mismatch`, `payments-ipn-failure` (in
+`docs/operations/runbooks/`). The rest are Sprint 4 deliverables and are listed here so the gap is
+visible — a missing runbook is a launch blocker.
 
 Every runbook has: symptom → diagnosis → mitigation → verification → follow-up. A runbook with no
 `verification` step is not a runbook.
