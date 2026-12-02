@@ -10,7 +10,13 @@ type DbClient = ReturnType<typeof createDatabase>;
 
 @Module({
   providers: [
-    { provide: DB_CLIENT, useFactory: () => createDatabase(loadEnv().DATABASE_URL) },
+    {
+      provide: DB_CLIENT,
+      useFactory: () => {
+        const env = loadEnv();
+        return createDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX);
+      },
+    },
     {
       provide: REDIS_CLIENT,
       useFactory: () => new RedisConnection(loadEnv().REDIS_URL),

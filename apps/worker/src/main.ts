@@ -11,7 +11,7 @@ async function main(): Promise<void> {
   const env = loadEnv();
   const log = createLogger(env.LOG_LEVEL);
 
-  const { pool } = createDatabase(env.DATABASE_URL, 5);
+  const { pool } = createDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX);
   const ledger = new PostgresLedger(pool as unknown as SqlPool);
   const reaper = new HoldReaper({ pool }, ledger);
   const reconciliation = new ReconciliationService({ pool });

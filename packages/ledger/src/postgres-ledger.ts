@@ -263,30 +263,37 @@ export class PostgresLedger implements LedgerPort {
       }
 
       const released = reserved - actualMicro;
+
+      // Release the reservation and record the movement(s) in one statement. Values are cast
+      // explicitly: an untyped parameter inside VALUES is inferred as text and breaks the
+      // numeric column. Rows with a zero amount are filtered out by the predicate.
       await client.query(
-        `UPDATE ledger_accounts
-            SET reserved_micro = reserved_micro - $2,
-                available_micro = available_micro + $3,
-                updated_at = now()
-          WHERE user_id = $1`,
-        [row.user_id, reserved.toString(), released.toString()],
+        `WITH acc AS (
+           UPDATE ledger_accounts
+              SET reserved_micro = reserved_micro - $2::numeric,
+                  available_micro = available_micro + $3::numeric,
+                  updated_at = now()
+            WHERE user_id = $1
+            RETURNING 1
+         ), entry AS (
+           INSERT INTO ledger_entries (user_id, kind, amount_micro, ref)
+           SELECT v.user_id, v.kind, v.amount_micro, v.ref
+             FROM (VALUES
+                     ($1::text, 'debit'::text,   $4::numeric, $5::text),
+                     ($1::text, 'release'::text, $3::numeric, $5::text)
+                  ) AS v(user_id, kind, amount_micro, ref)
+            WHERE v.amount_micro > 0
+           RETURNING 1
+         )
+         SELECT (SELECT count(*) FROM acc)::int AS updated`,
+        [
+          row.user_id,
+          reserved.toString(),
+          released.toString(),
+          actualMicro.toString(),
+          holdId,
+        ],
       );
-
-      if (actualMicro > 0n) {
-        await client.query(
-          `INSERT INTO ledger_entries (user_id, kind, amount_micro, ref)
-           VALUES ($1, 'debit', $2, $3)`,
-          [row.user_id, actualMicro.toString(), holdId],
-        );
-      }
-      if (released > 0n) {
-        await client.query(
-          `INSERT INTO ledger_entries (user_id, kind, amount_micro, ref)
-           VALUES ($1, 'release', $2, $3)`,
-          [row.user_id, released.toString(), holdId],
-        );
-      }
-
       return {
         hold: { ...mapHold(row), status: 'settled' },
         chargedMicro: actualMicro,
