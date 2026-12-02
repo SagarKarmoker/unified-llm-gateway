@@ -515,6 +515,54 @@
         ]
       }
     },
+    "/admin/settings": {
+      "get": {
+        "operationId": "AdminController_getSettings",
+        "summary": "Platform settings (margin, rate limits, minimum top-up)",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      },
+      "put": {
+        "operationId": "AdminController_updateSettings",
+        "summary": "Update platform settings; takes effect without a restart",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsPatchDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/admin/reconciliation": {
       "get": {
         "operationId": "AdminController_reconcile",
@@ -872,6 +920,27 @@
           "costPromptMicroPer1k",
           "costCompletionMicroPer1k"
         ]
+      },
+      "SettingsPatchDto": {
+        "type": "object",
+        "properties": {
+          "marginBps": {
+            "type": "number",
+            "description": "Default margin in basis points (0-10000)"
+          },
+          "rateLimitBurst": {
+            "type": "number",
+            "description": "Token bucket size per API key"
+          },
+          "rateLimitPerMinute": {
+            "type": "number",
+            "description": "Sustained requests per minute per API key"
+          },
+          "minTopupMicro": {
+            "type": "string",
+            "description": "Minimum top-up in micro-USD"
+          }
+        }
       },
       "AdjustmentDto": {
         "type": "object",

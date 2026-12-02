@@ -20,7 +20,9 @@
     "openapi": "pnpm --filter @gateway/api openapi",
     "admin:grant": "tsx scripts/grant-admin.ts",
     "holds:reap": "tsx scripts/reap-holds.ts",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "compose:prod:up": "docker compose -f infra/docker/compose/docker-compose.prod.yml up -d --build",
+    "compose:prod:down": "docker compose -f infra/docker/compose/docker-compose.prod.yml down"
   },
   "devDependencies": {
     "@gateway/contracts": "workspace:*",

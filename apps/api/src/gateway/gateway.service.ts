@@ -25,6 +25,12 @@ export interface CompleteInput {
   readonly signal?: AbortSignal;
 }
 
+/** Pricing/limits are admin-editable, so they are resolved per request. */
+export interface PricingPort {
+  marginBps(modelId: string): Promise<number>;
+  costMicro(modelId: string, usage: TokenUsage, fallback: (usage: TokenUsage) => bigint): Promise<bigint>;
+}
+
 export interface CompletionResult {
   readonly completion: NormalizedCompletion;
   readonly chargedMicro: bigint;
@@ -58,6 +64,7 @@ export class GatewayService {
     private readonly marginBps: number,
     private readonly timeoutMs = 30_000,
     private readonly breaker?: CircuitBreaker,
+    private readonly pricing?: PricingPort,
   ) {}
 
   async complete(input: CompleteInput): Promise<CompletionResult> {
@@ -182,7 +189,7 @@ export class GatewayService {
   }
 
   private async acquireHold(input: CompleteInput, provider: LlmProvider) {
-    const holdAmount = this.estimatePrice(input.request, provider);
+    const holdAmount = await this.estimatePrice(input.request, provider);
     try {
       return await this.ledger.hold({
         userId: input.userId,
@@ -207,8 +214,15 @@ export class GatewayService {
     hold: { id: string; amountMicro: bigint },
     aborted: boolean,
   ): Promise<CompletionResult> {
-    const costMicro = provider.estimateCostMicro(completion.usage, input.request.model);
-    const priceMicro = applyMargin(costMicro, this.marginBps);
+    const costMicro = await (this.pricing
+      ? this.pricing.costMicro(input.request.model, completion.usage, (usage) =>
+          provider.estimateCostMicro(usage, input.request.model),
+        )
+      : Promise.resolve(provider.estimateCostMicro(completion.usage, input.request.model)));
+    const marginBps = this.pricing
+      ? await this.pricing.marginBps(input.request.model)
+      : this.marginBps;
+    const priceMicro = applyMargin(costMicro, marginBps);
     const chargedMicro = priceMicro > hold.amountMicro ? hold.amountMicro : priceMicro;
 
     try {
@@ -254,14 +268,19 @@ export class GatewayService {
     }
   }
 
-  private estimatePrice(request: ChatCompletionRequest, provider: LlmProvider): bigint {
+  private async estimatePrice(
+    request: ChatCompletionRequest,
+    provider: LlmProvider,
+  ): Promise<bigint> {
     const promptTokens = estimatePromptTokens(request);
     const completionBudget = Math.min(request.max_tokens ?? 512, 8_192);
-    const cost = provider.estimateCostMicro(
-      { promptTokens, completionTokens: completionBudget },
-      request.model,
-    );
-    return applyMargin(cost, this.marginBps);
+    const usage = { promptTokens, completionTokens: completionBudget };
+    const fallback = (input: TokenUsage) => provider.estimateCostMicro(input, request.model);
+    const cost = this.pricing
+      ? await this.pricing.costMicro(request.model, usage, fallback)
+      : fallback(usage);
+    const marginBps = this.pricing ? await this.pricing.marginBps(request.model) : this.marginBps;
+    return applyMargin(cost, marginBps);
   }
 
   private async recordUsage(

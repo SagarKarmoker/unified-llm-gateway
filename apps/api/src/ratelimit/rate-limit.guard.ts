@@ -1,7 +1,8 @@
 import { CanActivate, ExecutionContext, Inject, Injectable, SetMetadata } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { GatewayError } from '@gateway/contracts';
-import type { RateLimitDecision } from '@gateway/ratelimit';
+import type { RateLimitDecision, RateLimitPolicy } from '@gateway/ratelimit';
+import { SettingsService } from '../admin/settings.service';
 import type { Request } from 'express';
 import { RATE_LIMITER } from '../tokens';
 
@@ -10,7 +11,7 @@ export const RATE_LIMIT_METADATA = 'rate_limit_cost';
 export const RateLimitCost = (cost: number) => SetMetadata(RATE_LIMIT_METADATA, cost);
 
 export interface RateLimiterPort {
-  consume(key: string, cost?: number): Promise<RateLimitDecision>;
+  consume(key: string, cost: number, policy: RateLimitPolicy): Promise<RateLimitDecision>;
 }
 
 /** Runs after ApiKeyGuard: buckets are keyed by API key id, not by IP. */
@@ -19,6 +20,7 @@ export class RateLimitGuard implements CanActivate {
   constructor(
     @Inject(RATE_LIMITER) private readonly limiter: RateLimiterPort,
     @Inject(Reflector) private readonly reflector: Reflector,
+    @Inject(SettingsService) private readonly settings: SettingsService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -32,7 +34,12 @@ export class RateLimitGuard implements CanActivate {
         context.getClass(),
       ]) ?? 1;
 
-    const decision = await this.limiter.consume(key, cost);
+    // Limits are admin-editable; read them per request (SettingsService caches briefly).
+    const settings = await this.settings.get();
+    const decision = await this.limiter.consume(key, cost, {
+      burst: settings.rateLimitBurst,
+      perMinute: settings.rateLimitPerMinute,
+    });
     const response = context.switchToHttp().getResponse<{ setHeader: (k: string, v: string) => void }>();
     response.setHeader('x-ratelimit-limit', String(decision.limit));
     response.setHeader('x-ratelimit-remaining', String(decision.remaining));

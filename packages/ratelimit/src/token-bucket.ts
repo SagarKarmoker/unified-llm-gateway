@@ -54,19 +54,18 @@ export interface RedisLike {
 export class RedisTokenBucket {
   constructor(
     private readonly redis: RedisLike,
-    private readonly policy: RateLimitPolicy,
     private readonly onError?: (error: unknown) => void,
   ) {}
 
-  async consume(key: string, cost = 1): Promise<RateLimitDecision> {
+  async consume(key: string, cost: number, policy: RateLimitPolicy): Promise<RateLimitDecision> {
     const now = Date.now();
-    const refillPerMs = this.policy.perMinute / 60_000;
+    const refillPerMs = policy.perMinute / 60_000;
     try {
       const raw = (await this.redis.eval(
         LUA,
         1,
         `ratelimit:${key}`,
-        this.policy.burst,
+        policy.burst,
         refillPerMs,
         now,
         cost,
@@ -77,11 +76,11 @@ export class RedisTokenBucket {
         allowed: allowed === 1,
         remaining: Math.max(0, Math.floor(tokens)),
         retryAfterMs: shortfall === 0 ? 0 : Math.ceil(shortfall / refillPerMs),
-        limit: this.policy.burst,
+        limit: policy.burst,
       };
     } catch (error) {
       this.onError?.(error);
-      return { allowed: true, remaining: this.policy.burst, retryAfterMs: 0, limit: this.policy.burst };
+      return { allowed: true, remaining: policy.burst, retryAfterMs: 0, limit: policy.burst };
     }
   }
 }
@@ -90,17 +89,14 @@ export class RedisTokenBucket {
 export class InMemoryTokenBucket {
   private readonly buckets = new Map<string, { tokens: number; ts: number }>();
 
-  constructor(
-    private readonly policy: RateLimitPolicy,
-    private readonly clock: () => number = Date.now,
-  ) {}
+  constructor(private readonly clock: () => number = Date.now) {}
 
-  async consume(key: string, cost = 1): Promise<RateLimitDecision> {
+  async consume(key: string, cost: number, policy: RateLimitPolicy): Promise<RateLimitDecision> {
     const now = this.clock();
-    const refillPerMs = this.policy.perMinute / 60_000;
-    const bucket = this.buckets.get(key) ?? { tokens: this.policy.burst, ts: now };
+    const refillPerMs = policy.perMinute / 60_000;
+    const bucket = this.buckets.get(key) ?? { tokens: policy.burst, ts: now };
     bucket.tokens = Math.min(
-      this.policy.burst,
+      policy.burst,
       bucket.tokens + Math.max(0, now - bucket.ts) * refillPerMs,
     );
     bucket.ts = now;
@@ -114,7 +110,7 @@ export class InMemoryTokenBucket {
       allowed,
       remaining: Math.max(0, Math.floor(bucket.tokens)),
       retryAfterMs: shortfall === 0 ? 0 : Math.ceil(shortfall / refillPerMs),
-      limit: this.policy.burst,
+      limit: policy.burst,
     };
   }
 }

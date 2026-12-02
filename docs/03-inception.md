@@ -30,19 +30,20 @@ Fill before P1 starts. `Deferred` rows must state the trigger that forces the de
 
 | # | Decision | Choice | Status | Owner | Date |
 |---|---|---|---|---|---|
-| D1 | Jurisdiction for the operating entity | — | Open | Owner | — |
-| D2 | Tax treatment of crypto top-ups | — | Open | Owner | — |
-| D3 | Refund policy (crypto-irreversible) | — | Open | Owner | — |
-| D4 | Prompt/completion retention | metadata only, no content storage | Proposed | Tech Lead | — |
-| D5 | Trial credits | none, or fixed amount once | Open | Owner | — |
-| D6 | Abuse policy: per-key and per-account limits | — | Open | Tech Lead | — |
-| D7 | Provider shortlist + commercial terms for v1 | 2 live + 1 mock | Proposed | Tech Lead | — |
-| D8 | KYC stance for large top-ups | — | Open | Owner | — |
-| D9 | Hosting target (platform) | — | Open | Tech Lead | — |
-| D10 | Pricing model: per-token margin vs. flat markup | — | Open | Owner | — |
+| D1 | Jurisdiction / country availability | **All countries**, no geo restriction | Decided 2026-12-02 | Owner | 2026-12-02 |
+| D2 | Tax treatment of crypto top-ups | **No tax handling**; owner handles reporting externally | Decided 2026-12-02 | Owner | 2026-12-02 |
+| D3 | Refund policy (crypto-irreversible) | **No refunds**; all top-ups final, published in ToS | Decided 2026-12-02 | Owner | 2026-12-02 |
+| D4 | Prompt/completion retention | metadata only, no content storage | Decided 2026-12-02 | Tech Lead | 2026-12-02 |
+| D5 | Trial credits | none; abuse posture stays strict | Decided 2026-12-02 | Owner | 2026-12-02 |
+| D6 | Rate limits | admin-settable per key (default burst 20 / 120 rpm) | Decided 2026-12-02 | Owner | 2026-12-02 |
+| D7 | Provider shortlist for v1 | 2 live + 1 mock (mock ships now) | Decided 2026-12-02 | Tech Lead | 2026-12-02 |
+| D8 | KYC stance | **No KYC**, any amount | Decided 2026-12-02 | Owner | 2026-12-02 |
+| D9 | Hosting target | **single 4 GB VM**, compose-managed (ADR-0007) | Decided 2026-12-02 | Owner | 2026-12-02 |
+| D10 | Pricing model | admin-settable margin + per-model rules (ADR-0008) | Decided 2026-12-02 | Owner | 2026-12-02 |
+| D11 | NowPayments sandbox credentials | provided later by owner | Open | Owner | — |
 
-D4, D7, D9, D10 block design work and must close in P0. D1–D3, D8 block **public launch**, not
-building — but their absence is a launch blocker recorded here.
+All launch-blocking decisions are closed. The only open item is **D11** (NowPayments sandbox key +
+IPN secret), which blocks the live payment integration but not the rest of the build.
 
 ---
 

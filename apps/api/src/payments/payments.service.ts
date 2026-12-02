@@ -21,12 +21,16 @@ export class PaymentService {
     private readonly db: { pool: SqlClient },
     private readonly ledger: LedgerPort,
     private readonly provider: PaymentProviderPort,
+    private readonly settings?: { get(): Promise<{ minTopupMicro: string }> },
   ) {}
 
   async createIntent(userId: string, amountDecimal: string) {
     const amountMicro = usdToMicro(amountDecimal);
-    if (amountMicro < 1_000_000n) {
-      throw new GatewayError('invalid_request', 'Minimum top-up is 1.00 USD');
+    const minimum = BigInt((await this.settings?.get())?.minTopupMicro ?? '1000000');
+    if (amountMicro < minimum) {
+      throw new GatewayError('invalid_request', 'Top-up below the configured minimum', {
+        minimumMicro: minimum.toString(),
+      });
     }
     const intentId = `intent_${randomUUID()}`;
 

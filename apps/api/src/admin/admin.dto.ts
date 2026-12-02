@@ -165,3 +165,31 @@ export class AdjustmentDto {
   @MaxLength(128)
   ref?: string;
 }
+
+export class SettingsPatchDto {
+  @ApiPropertyOptional({ description: 'Default margin in basis points (0-10000)' })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(10_000)
+  marginBps?: number;
+
+  @ApiPropertyOptional({ description: 'Token bucket size per API key' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(100_000)
+  rateLimitBurst?: number;
+
+  @ApiPropertyOptional({ description: 'Sustained requests per minute per API key' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(1_000_000)
+  rateLimitPerMinute?: number;
+
+  @ApiPropertyOptional({ description: 'Minimum top-up in micro-USD' })
+  @IsOptional()
+  @Matches(/^\d+$/)
+  minTopupMicro?: string;
+}

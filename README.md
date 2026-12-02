@@ -50,9 +50,18 @@ pnpm holds:reap 15
 # top-up + IPN smoke (mock provider when NOWPAYMENTS_* is empty)
 ./scripts/smoke-payments.sh
 
+# production-style stack on the 4 GB VM (ADR-0007)
+pnpm compose:prod:up
+
 # full end-to-end check
 ./scripts/smoke.sh
 ```
+
+## Policies
+
+All countries accepted, no tax handling, **no refunds** (all top-ups final), **no KYC**. Margin and
+rate limits are admin-editable at `/admin/settings`; per-model pricing is append-only at
+`/admin/pricing`.
 
 ## Endpoints (today)
 
@@ -61,7 +70,7 @@ pnpm holds:reap 15
 | ops | `GET /healthz`, `GET /readyz`, `GET /metrics` | none (`/metrics` should be network-restricted) |
 | identity | `/api/auth/*` (sign-up, sign-in, get-session, sign-out) | Better Auth |
 | console | `GET /console/me`, `GET/POST /console/keys`, `DELETE /console/keys/:id`, `GET /console/usage` | session cookie |
-| admin | `GET /admin/overview`, provider/model CRUD, `GET /admin/models/:id/pricing`, `POST /admin/pricing`, `GET /admin/users/:id/ledger`, `POST /admin/users/:id/adjustments`, `POST /admin/holds/reap`, `GET /admin/reconciliation` | session cookie + `admin` role |
+| admin | `GET/PUT /admin/settings`, `GET /admin/overview`, provider/model CRUD, `GET /admin/models/:id/pricing`, `POST /admin/pricing`, `GET /admin/users/:id/ledger`, `POST /admin/users/:id/adjustments`, `POST /admin/holds/reap`, `GET /admin/reconciliation` | session cookie + `admin` role |
 | payments | `POST /payments/intents`, `POST /payments/nowpayments/ipn` (raw body, HMAC-SHA512) | session / provider signature |
 | public | `GET /v1/models`, `GET /v1/credits/balance` | bearer API key + scope |
 | public | `POST /v1/chat/completions` (`stream=false` JSON, `stream=true` SSE, billed per token) | bearer API key + `chat` scope |

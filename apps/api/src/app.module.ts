@@ -17,6 +17,8 @@ import { AdminController } from './admin/admin.controller';
 import { MockPaymentProvider, NowPaymentsProvider } from '@gateway/payments';
 import { PaymentService } from './payments/payments.service';
 import { ReconciliationService } from './admin/reconciliation.service';
+import { PricingService } from './admin/pricing.service';
+import { SettingsService } from './admin/settings.service';
 import { PaymentsController } from './payments/payments.controller';
 import { AdminService } from './admin/admin.service';
 import { HoldReaper } from './holds/hold-reaper';
@@ -56,12 +58,22 @@ import type { LedgerPort } from '@gateway/ledger';
         const env = readEnv();
         return new RedisTokenBucket(
           new Redis(env.REDIS_URL, { maxRetriesPerRequest: 1, lazyConnect: true }),
-          { burst: env.RATE_LIMIT_BURST, perMinute: env.RATE_LIMIT_PER_MINUTE },
-          (error) => console.error('rate_limit_redis_error', error),
+          (error: unknown) => console.error('rate_limit_redis_error', error),
         );
       },
     },
     RateLimitGuard,
+    {
+      provide: SettingsService,
+      useFactory: (client: { pool: unknown }) => new SettingsService(client as never),
+      inject: [DB_CLIENT],
+    },
+    {
+      provide: PricingService,
+      useFactory: (client: { pool: unknown }, settings: SettingsService) =>
+        new PricingService(client as never, settings),
+      inject: [DB_CLIENT, SettingsService],
+    },
     {
       provide: PAYMENT_PROVIDER,
       useFactory: () => {
@@ -78,9 +90,13 @@ import type { LedgerPort } from '@gateway/ledger';
     },
     {
       provide: PAYMENT_SERVICE,
-      useFactory: (client: { pool: unknown }, ledger: LedgerPort, provider: never) =>
-        new PaymentService(client as never, ledger, provider),
-      inject: [DB_CLIENT, LEDGER, PAYMENT_PROVIDER],
+      useFactory: (
+        client: { pool: unknown },
+        ledger: LedgerPort,
+        provider: never,
+        settings: SettingsService,
+      ) => new PaymentService(client as never, ledger, provider, settings),
+      inject: [DB_CLIENT, LEDGER, PAYMENT_PROVIDER, SettingsService],
     },
     {
       provide: ReconciliationService,
@@ -103,6 +119,7 @@ import type { LedgerPort } from '@gateway/ledger';
         ledger: LedgerPort,
         registry: ProviderRegistry,
         client: { pool: unknown },
+        pricing: PricingService,
       ) =>
         new GatewayService(
           ledger,
@@ -114,8 +131,9 @@ import type { LedgerPort } from '@gateway/ledger';
             failureThreshold: readEnv().PROVIDER_FAILURE_THRESHOLD,
             cooldownMs: readEnv().PROVIDER_COOLDOWN_MS,
           }),
+          pricing,
         ),
-      inject: [LEDGER, PROVIDER_REGISTRY, DB_CLIENT],
+      inject: [LEDGER, PROVIDER_REGISTRY, DB_CLIENT, PricingService],
     },
   ],
 })

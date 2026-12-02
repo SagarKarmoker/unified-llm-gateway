@@ -48,7 +48,7 @@ Rules:
 | Idempotency | Unique constraint on IPN payment id and event id; credit is a single ledger transaction |
 | Observability | Every invoice/event/credit stored raw and queryable; funnel dashboard live |
 | Ops | Daily reconciliation job, manual-review queue, refund runbook |
-| Compliance | Tax/jurisdiction stance recorded; ToS and refund policy pages live before public launch |
+| Compliance | All countries accepted, **no tax handling**, **no KYC**, **no refunds**; ToS and "all sales final" page live before launch |
 
 ---
 
@@ -73,11 +73,17 @@ Release-blocking, automated where possible:
 
 ## 5. Refunds and disputes
 
-- Refunds are initiated **only** through NowPayments; the ledger records a compensating entry
-  referencing the original payment intent.
-- Never "fix" a balance by editing a row.
-- Disputes go to a queue with SLA; each resolution links to the refund transaction id.
-- Refund policy is published before launch (D3 in [03-inception.md](./03-inception.md#3-decision-log)).
+**Policy: no refunds.** Crypto top-ups are final; this is published in the ToS and shown on the
+top-up screen (`D3` in [03-inception.md](./03-inception.md#3-decision-log)).
+
+- Support may issue a **goodwill credit** through the admin adjustment endpoint when the platform is
+  at fault (for example a double charge). That is a compensating ledger entry with a reason and an
+  audit row — not a refund of the original payment.
+- Never "fix" a balance by editing a row, and never send crypto back manually.
+- Chargebacks do not exist for crypto transfers; disputes are handled as support tickets with the
+  intent id and event ids from `payment_events`.
+- Underpayment is **not** partially credited: it goes to review, and the user is asked to top up again
+  (`payment.amount_mismatch`).
 
 ---
 
@@ -86,7 +92,7 @@ Release-blocking, automated where possible:
 - 7 consecutive days of sandbox operation with zero unreconciled events
 - 3 pilot real payments reconciling exactly, including one underpayment case
 - Reconciliation job and review queue exercised by a human at least twice
-- Refund runbook rehearsed in sandbox
+- "No refunds" and "no KYC / all countries" policy pages published
 
 ---
 

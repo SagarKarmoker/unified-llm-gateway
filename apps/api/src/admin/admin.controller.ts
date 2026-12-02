@@ -5,6 +5,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -15,12 +16,14 @@ import {
   CreateModelDto,
   CreatePricingRuleDto,
   UpdateModelDto,
+  SettingsPatchDto,
   UpdateProviderDto,
   UpsertProviderDto,
 } from './admin.dto';
 import { AdminService } from './admin.service';
 import { HoldReaper } from '../holds/hold-reaper';
 import { ReconciliationService } from './reconciliation.service';
+import { SettingsService } from './settings.service';
 
 @ApiTags('admin')
 @ApiBearerAuth()
@@ -31,6 +34,7 @@ export class AdminController {
     private readonly admin: AdminService,
     private readonly reaper: HoldReaper,
     private readonly reconciliation: ReconciliationService,
+    private readonly settings: SettingsService,
   ) {}
 
   @Get('overview')
@@ -92,6 +96,18 @@ export class AdminController {
   reap(@Body() body: { olderThanMinutes?: number }) {
     const threshold = body?.olderThanMinutes ?? 15;
     return this.reaper.reap(threshold * 60_000);
+  }
+
+  @Get('settings')
+  @ApiOperation({ summary: 'Platform settings (margin, rate limits, minimum top-up)' })
+  getSettings() {
+    return this.settings.get();
+  }
+
+  @Put('settings')
+  @ApiOperation({ summary: 'Update platform settings; takes effect without a restart' })
+  updateSettings(@Req() request: AdminContext, @Body() body: SettingsPatchDto) {
+    return this.settings.update(body, request.user.id);
   }
 
   @Get('reconciliation')

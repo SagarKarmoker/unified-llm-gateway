@@ -35,12 +35,12 @@ evidence.
 
 | Field | Value |
 |---|---|
-| Milestone | M0 complete, M1 complete, M2 ~60%, **M3 ~50%** (admin + top-up pipeline, mock provider) |
-| Sprint | 1, 2 complete; **Sprint 3 in progress** (S3-3/4/5 done; S3-1 verifier + mock live, live invoice blocked; S3-2 todo) |
+| Milestone | M0/M1 complete, M2 ~60%, M3 ~60%, **M4 started** (deployable image, admin-tunable platform) |
+| Sprint | 1–3 complete (S3-1/3-2 partial by credentials); **Sprint 4 in progress**: settings+pricing and deployment done |
 | Branch | `main` (trunk-based, PR per lane) |
 | Verified at | 2026-12-02, see §8 |
 | Billable traffic capable | **Yes, internally incl. top-ups** (mock payments); live NowPayments needs D11/D3 before public |
-| Environment | local: compose postgres :54320, redis :63790, api :3000 |
+| Environment | local: compose postgres :54320, redis :63790, api :3000; prod: single 4 GB VM compose (ADR-0007) |
 
 **Honest state:** identity, tenancy and money storage are real and tested against Postgres. The
 gateway cannot serve a completion yet, so there is nothing to charge for. That is Sprint 2.
@@ -82,6 +82,9 @@ worktrees.
 | 2026-12-02 | **S1-E** `/console/me`, `/console/keys`, `/console/usage`, `/v1/credits/balance` | smoke shows 12.500000 after seed |
 | 2026-12-02 | **S1-F** compose verified on host ports 54320/63790, migration script, CI with Postgres+Redis services, `scripts/smoke.sh` | `ci.yml`, smoke PASS |
 | 2026-12-02 | ADR-0004..0006 (SWC metadata, Drizzle + SQL ledger, Better Auth + key split) | `docs/adr/` |
+| 2026-12-02 | **S4-A/B** admin-editable settings + pricing rules in the billing path (ADR-0008), audit rows, 15 s cache | 6 tests + live limit change |
+| 2026-12-02 | **S4-C** single-VM deployment: `api.Dockerfile`, entrypoint migrations, prod compose with memory limits, ADR-0007 | compose config valid |
+| 2026-12-02 | Decisions closed: all countries, no tax handling, no refunds, no KYC, 4 GB VM, admin-settable pricing/limits | `docs/03-inception.md`, `docs/10-payments.md` |
 | 2026-12-02 | Coverage gate live (TD-1 closed): `pnpm test:coverage` in CI, thresholds 65/55/60/65 | 122 tests, 67.3% stmts |
 | 2026-12-02 | Runbooks for the new failure modes: IPN failure, ledger mismatch, hold leak | `docs/operations/runbooks/` |
 | 2026-12-02 | **S3-2a** reconciliation: credited-event↔ledger-credit join, orphan top-ups, stale intents/holds, review count, audit per run | 4 DB tests + `GET /admin/reconciliation` |
@@ -97,7 +100,7 @@ worktrees.
 | 2026-12-02 | **S2-D** `@gateway/ratelimit` Redis token bucket (Lua, fail-open), `RateLimitGuard` on chat+models with headers | 6 tests; smoke burst rejects |
 | 2026-12-02 | **S2-A** `/v1/chat/completions`: estimate → hold → provider → settle → usage + audit, replay guard, charge capped at hold | 5 gateway tests + smoke charges 12.5 USD balance |
 
-Verification totals: **122 tests / 20 files**, coverage 67.3% statements / 81.5% branches (gate: 65/55), **6 projects typecheck clean**, 9-step end-to-end smoke PASS.
+Verification totals: **128 tests / 21 files**, coverage gate green (65/55/60/65), **6 projects typecheck clean**, 9-step end-to-end smoke PASS.
 
 ---
 
@@ -238,7 +241,7 @@ Cards/Stripe, postpaid credit lines, orgs/teams, BYOK, fine-tuning, batch API, o
 |---|---|---|
 
 | TD-1b | Overall coverage 67.3% vs the 80% target in `docs/07-testing.md`; ledger/providers already ≥90% | raise with controller + worker tests |
-| TD-2 | No production build artifact (ADR-0003) | when hosting decided (D9) |
+| TD-2 | Image runs TypeScript via SWC loader, not a compiled artifact | revisit after launch (ADR-0007) |
 | TD-3 | No compose `api` service | acceptable until build exists |
 | TD-4 | `seed:credit` is non-idempotent by design | replaced by real top-ups in S3-1 |
 | TD-5 | Admin role has no self-service path | S3-4 |
@@ -255,7 +258,9 @@ Cards/Stripe, postpaid credit lines, orgs/teams, BYOK, fine-tuning, batch API, o
 | TD-16 | `/metrics` is unauthenticated | restrict at the network layer before public launch |
 | TD-17 | Access log path label uses the matched route; unmatched paths collapse to the raw path | acceptable, watch cardinality |
 | TD-18 | No generated SDK types from the contract | Sprint 4 |
-| TD-19 | Gateway routing still uses the in-code registry; `providers`/`models`/`pricing_rules` tables are bookkeeping only | wire DB-driven registry when a live adapter lands |
+| TD-19 | Gateway routing still uses the in-code registry; `providers`/`models` rows do not drive routing yet | S4-E |
+| TD-28 | Settings cache is per-process (15 s) | acceptable on one VM; revisit with replicas |
+| TD-29 | `platform_settings` has no optimistic concurrency check | last write wins, audited; add version column if multi-admin |
 | TD-20 | Admin routes are not rate limited | add before public launch |
 | TD-21 | Reaper runs via script/endpoint only (no worker cron) | add worker schedule in Sprint 4 |
 | TD-22 | Pricing rules are stored but billing still uses the adapter cost estimate | S4 provider adapter work |
@@ -283,6 +288,8 @@ Cards/Stripe, postpaid credit lines, orgs/teams, BYOK, fine-tuning, batch API, o
 | AD-9 | Auth mounted before `express.json`, Nest `bodyParser:false` | raw body required by Better Auth | ADR-0006 |
 | AD-10 | `role` is `input:false`; admin set server-side only | prevent privilege escalation at signup | ADR-0006 |
 | AD-11 | Schema generated for auth tables, hand-written for domain | regenerate from config, no drift | ADR-0005/0006 |
+| AD-12 | Deployable on one 4 GB VM via compose with memory limits | owner provisioned one VM (D9) | ADR-0007 |
+| AD-13 | Margin + rate limits are DB settings, per-model pricing rules override | owner wants dashboard control (D6/D10) | ADR-0008 |
 
 ### 7.2 Open decisions
 | # | Decision | Blocks | Owner |
@@ -308,7 +315,7 @@ credits) are used and flagged.
 | Command | Result | Date |
 |---|---|---|
 | `pnpm typecheck` | 6/6 projects clean (config, contracts, db, auth, ledger, providers, api) | 2026-12-02 |
-| `pnpm test:coverage` | 122 passed / 122, 20 files; statements 67.26%, branches 81.48%, functions 79.64%, lines 67.26% (thresholds 65/55/60/65) | 2026-12-02 |
+| `pnpm test:coverage` | 128 passed / 128, 21 files; coverage gate green | 2026-12-02 |
 | `pnpm db:migrate` | 2 migrations applied; 13 tables, FKs + check constraints present | 2026-12-02 |
 | `./scripts/smoke.sh` | PASS (14 steps): signup → session → key → models → 401 → seed 12.5 → chat charged → usage → 429 burst → SSE stream billed → revoke → 401 | 2026-12-02 |
 | `GET /openapi.json` | 9 paths (chat + stream), bearer + cookie schemes; contract committed at `docs/requirements/contracts/openapi.json` | 2026-12-02 |

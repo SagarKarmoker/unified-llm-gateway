@@ -57,6 +57,8 @@ docs/
   adr/0004-swc-runtime-metadata.md
   adr/0005-drizzle-and-sql-ledger.md
   adr/0006-better-auth-and-api-keys.md
+  adr/0007-single-vm-deployment.md
+  adr/0008-admin-editable-settings.md
   01-overview.md              product, actors, scope, NFRs
   02-lifecycle.md             phases, gates, traceability
   03-inception.md             P0

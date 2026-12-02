@@ -13,7 +13,7 @@
 | local | Dev loop | `docker compose up` (api, worker, web, pg, redis, mock-provider) | seeded |
 | ci | Automated tests | ephemeral runners + Testcontainers | fixtures |
 | staging | UAT, load, payment sandbox | same compose/helm as prod | anonymized/seed |
-| prod | Live | container platform + managed PG/Redis | live |
+| prod | Live | **single 4 GB VM**, compose-managed (ADR-0007) | live |
 
 Local must be one command:
 
@@ -43,6 +43,21 @@ CI rules:
 
 ---
 
+## 2.1 Production topology (single VM)
+
+```bash
+cp .env.example .env         # set BETTER_AUTH_SECRET, POSTGRES_PASSWORD, NOWPAYMENTS_*
+pnpm compose:prod:up         # builds the api image, starts postgres + redis + api
+curl -fsS localhost:3000/readyz
+```
+
+Budgets: api 1 GB, postgres 1.5 GB, redis 320 MB, ~1 GB host reserve. Postgres and Redis are not
+published; put a TLS reverse proxy in front of the api. Migrations run from the image entrypoint
+before the process starts (`SKIP_MIGRATIONS=true` to bypass).
+
+Backups: `docker compose exec postgres pg_dump -U gateway gateway | gzip > backup.sql.gz` on a
+schedule plus a weekly volume snapshot; both copied off-host.
+
 ## 3. Deployment strategy
 
 - Containers, 2+ replicas, rolling update.
@@ -60,6 +75,7 @@ CI rules:
 | Destructive migration | Not allowed in one step; expand/contract required |
 | Pricing/margin change | Revert `pricing_rules` row (append new version) |
 | Provider config | Flip admin flag; no deploy |
+| Pricing / rate limits | Admin dashboard (`PUT /admin/settings`), effective within the 15 s cache |
 
 ---
 
