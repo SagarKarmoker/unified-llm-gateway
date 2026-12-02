@@ -1,0 +1,93 @@
+# 10 — Payments (NowPayments)
+
+**Applies to:** P2 design, P4 verify, P6 operate · **Owner:** Owner + Tech Lead
+
+- [← Prev](./09-operations.md) · [Index](./index.md) · [Next →](./11-governance.md)
+
+Crypto payments are irreversible, so this lane has its own gates. **Payment is NowPayments only in
+v1**; the code must still hide the provider behind `PaymentProviderPort` so a second rail is
+additive, not a rewrite.
+
+---
+
+## 1. Terms to pin down in design
+
+- Invoice creation: amount, currency (USDT/USDC/BTC…), expiry, idempotency key
+- Status model and which statuses are terminal
+- Amount precision and rounding for each asset
+- Underpayment / overpayment policy
+- Fee bearing (platform vs. user) and how fees are recorded
+- Refund policy (crypto refunds only via NowPayments; never a silent ledger credit)
+
+---
+
+## 2. Status model
+
+```
+waiting ─▶ confirming ─▶ confirmed ─▶ sending ─▶ finished
+   │            │            │           │
+   └────────────┴────────────┴───────────┴──▶ failed / expired / refunded
+```
+
+Rules:
+
+- Only a verified terminal success status credits the balance.
+- Out-of-order IPNs are tolerated: state transitions are monotonic, and replayed terminal events are
+  no-ops.
+- An IPN arriving before the user returns from the hosted page still credits correctly.
+
+---
+
+## 3. Gates
+
+| Stage | Requirement |
+|---|---|
+| Design | Document statuses, precision, expiry, under/overpayment policy |
+| Sandbox | Full integration validated on NowPayments sandbox with real IPN POSTs through a tunnel |
+| Security | IPN signature (HMAC-SHA512 over sorted JSON) verified with constant-time compare; raw body preserved; replay window enforced |
+| Idempotency | Unique constraint on IPN payment id and event id; credit is a single ledger transaction |
+| Observability | Every invoice/event/credit stored raw and queryable; funnel dashboard live |
+| Ops | Daily reconciliation job, manual-review queue, refund runbook |
+| Compliance | Tax/jurisdiction stance recorded; ToS and refund policy pages live before public launch |
+
+---
+
+## 4. Failure tests
+
+Release-blocking, automated where possible:
+
+| # | Case | Expected |
+|---|---|---|
+| 1 | Forged signature | `401`, event stored as rejected, no credit |
+| 2 | Wrong amount (underpayment) | Correct partial credit per policy + review flag |
+| 3 | Overpayment | Credit full amount + review flag or auto-refund per policy |
+| 4 | Unknown invoice id | No credit, alert |
+| 5 | Duplicate IPN (5×) | Exactly one credit |
+| 6 | Out-of-order status | Final state correct, no double credit |
+| 7 | IPN for expired invoice | Rejected with reason, review queue |
+| 8 | Webhook outage / retries exhausted | Reconciler credits from provider API poll |
+| 9 | Provider API unreachable during invoice creation | User sees a retryable error, no orphan intent |
+| 10 | Manual ledger adjustment after dispute | Compensating entry + audit row |
+
+---
+
+## 5. Refunds and disputes
+
+- Refunds are initiated **only** through NowPayments; the ledger records a compensating entry
+  referencing the original payment intent.
+- Never "fix" a balance by editing a row.
+- Disputes go to a queue with SLA; each resolution links to the refund transaction id.
+- Refund policy is published before launch (D3 in [03-inception.md](./03-inception.md#3-decision-log)).
+
+---
+
+## 6. Launch gate
+
+- 7 consecutive days of sandbox operation with zero unreconciled events
+- 3 pilot real payments reconciling exactly, including one underpayment case
+- Reconciliation job and review queue exercised by a human at least twice
+- Refund runbook rehearsed in sandbox
+
+---
+
+[← Prev](./09-operations.md) · [Index](./index.md) · [Next →](./11-governance.md)
