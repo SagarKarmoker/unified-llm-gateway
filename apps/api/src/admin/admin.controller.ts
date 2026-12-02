@@ -20,6 +20,7 @@ import {
 } from './admin.dto';
 import { AdminService } from './admin.service';
 import { HoldReaper } from '../holds/hold-reaper';
+import { ReconciliationService } from './reconciliation.service';
 
 @ApiTags('admin')
 @ApiBearerAuth()
@@ -29,6 +30,7 @@ export class AdminController {
   constructor(
     private readonly admin: AdminService,
     private readonly reaper: HoldReaper,
+    private readonly reconciliation: ReconciliationService,
   ) {}
 
   @Get('overview')
@@ -90,6 +92,12 @@ export class AdminController {
   reap(@Body() body: { olderThanMinutes?: number }) {
     const threshold = body?.olderThanMinutes ?? 15;
     return this.reaper.reap(threshold * 60_000);
+  }
+
+  @Get('reconciliation')
+  @ApiOperation({ summary: 'Run the internal money-path consistency check' })
+  reconcile() {
+    return this.reconciliation.run();
   }
 
   @Get('users/:id/ledger')

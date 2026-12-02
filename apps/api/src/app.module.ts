@@ -16,6 +16,7 @@ import { MetricsController } from './observability/metrics.controller';
 import { AdminController } from './admin/admin.controller';
 import { MockPaymentProvider, NowPaymentsProvider } from '@gateway/payments';
 import { PaymentService } from './payments/payments.service';
+import { ReconciliationService } from './admin/reconciliation.service';
 import { PaymentsController } from './payments/payments.controller';
 import { AdminService } from './admin/admin.service';
 import { HoldReaper } from './holds/hold-reaper';
@@ -80,6 +81,11 @@ import type { LedgerPort } from '@gateway/ledger';
       useFactory: (client: { pool: unknown }, ledger: LedgerPort, provider: never) =>
         new PaymentService(client as never, ledger, provider),
       inject: [DB_CLIENT, LEDGER, PAYMENT_PROVIDER],
+    },
+    {
+      provide: ReconciliationService,
+      useFactory: (client: { pool: unknown }) => new ReconciliationService(client as never),
+      inject: [DB_CLIENT],
     },
     {
       provide: HoldReaper,

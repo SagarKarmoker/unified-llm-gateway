@@ -515,6 +515,26 @@
         ]
       }
     },
+    "/admin/reconciliation": {
+      "get": {
+        "operationId": "AdminController_reconcile",
+        "summary": "Run the internal money-path consistency check",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/admin/users/{id}/ledger": {
       "get": {
         "operationId": "AdminController_ledger",
