@@ -604,3 +604,24 @@ tr.dim td { opacity: 0.5; }
 @media (max-width: 1120px) {
   .topnav a.nav-docs { display: none; }
 }
+
+/* Playground: conversation + recent threads */
+.playground-body { display: grid; grid-template-columns: minmax(0, 1fr) 264px; gap: 16px; align-items: start; }
+@media (max-width: 1080px) { .playground-body { grid-template-columns: minmax(0, 1fr); } }
+.playground .chat-thread { max-height: 52vh; }
+.history { padding: 16px; display: grid; gap: 12px; align-content: start; }
+.history-head { display: flex; align-items: baseline; justify-content: space-between; }
+.history-head h2 { font-size: 13px; font-weight: 600; letter-spacing: 0.02em; margin: 0; }
+.history-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.history-item {
+  width: 100%; text-align: left; display: grid; gap: 2px; padding: 8px 10px;
+  border-radius: var(--radius-sm); border: 1px solid transparent; background: none; cursor: pointer;
+}
+.history-item:hover { background: var(--surface-2); }
+.history-item.active { border-color: var(--border-strong); background: var(--surface-2); }
+.history-title { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.caret {
+  display: inline-block; width: 7px; height: 1.05em; margin-left: 2px; vertical-align: text-bottom;
+  background: var(--accent); animation: caret 1s steps(2, start) infinite;
+}
+@keyframes caret { 50% { opacity: 0; } }
