@@ -70,6 +70,10 @@ worktrees.
 
 | Date | Item | Evidence |
 |---|---|---|
+| 2026-12-03 | **Round 7** design parity: measured openrouter tokens (cloud canvas, `#7624f4`, 6–12px radii, 14px/450 body, 72px hero), self-hosted Plus Jakarta Sans + Geist Mono, landing/pricing/catalog restyle | CDP screenshots at 1440 + 390 px |
+| 2026-12-03 | **Round 7** console shell: persistent left sidebar (workspace + admin, credit, account), slim contextual header, mobile drawer with backdrop/Escape | screenshots light + dark + mobile |
+| 2026-12-03 | **Round 7** Profile & security (`#/profile`): display name, read-only email, password change with session revocation, active-session list with revoke | Better Auth endpoints verified live |
+| 2026-12-03 | **Round 7 / UI** token parity + left sidebar + profile page | web build clean; CDP screenshots |
 | 2026-12-03 | **Round 6 / lane A** span context (`AsyncLocalStorage`), `http_spans` opt-in log, `gateway_spans_total`, zero-dependency `scripts/bench.mjs` + ops bench section | 39 observability tests; bench PASS on mock |
 | 2026-12-03 | **Round 6 / lane B** admin + IPN buckets with settings/env precedence, IPN replay window, standard `RateLimit-*` headers, `unauthorized` for missing sessions | 114 tests; stale IPN → 400 live |
 | 2026-12-03 | **Round 6 / lane C** ledger `charge()` overage with review flag, provider reconciliation skips synthetic ids, throttled `last_used_at` on cache hits | 129 tests; balance invariant held |
@@ -389,7 +393,7 @@ No engineering decision blocks the next lane. Only **owner actions** remain: pay
 | rate-limit headers | live `/v1` response: `RateLimit-Limit: 120`, `Remaining: 119`, `Reset: 1`, `X-RateLimit-Burst-Limit: 20` | 2026-12-03 |
 | IPN replay window | signed event 2,791,501 s old → `400 invalid_request` with `ageSeconds`/`maxAgeSeconds` | 2026-12-03 |
 | `pnpm openapi` + `sdk:generate` | 34 paths; DTO/contract additions (`top_p`, `stop`, `max_completion_tokens`, settings knobs, `unauthorized`) | 2026-12-03 |
-| UI screenshots (CDP) | landing, catalog, pricing (public + console), models table, auth, overview, keys, credits, usage, admin settings, streaming playground + history, detail, palette, dark mode | 2026-12-03 |
+| UI screenshots (CDP) | landing, catalog, pricing (public + console), models table, auth, overview, keys, credits, usage, admin settings, streaming playground + history, detail, palette, dark mode, sidebar console (light/dark), profile, mobile drawer | 2026-12-03 |
 | console analytics | `usage/daily` zero-filled, `usage?limit/offset/model` with page totals, `invoices` list | 2026-12-02 |
 | latency (median of 3) | 345 rps, p50 45 ms, p97.5 120–200 ms depending on host load | 2026-12-02 |
 | resilience suites | concurrency, reaper race, IPN replay, failure modes: 10 tests, 5 consecutive clean runs | 2026-12-02 |
@@ -399,7 +403,8 @@ No engineering decision blocks the next lane. Only **owner actions** remain: pay
 | `pnpm sdk:generate` | deterministic types from the contract (29 paths) + CI drift gate | 2026-12-02 |
 | `docker compose build && up` | 381 MB image, api healthy, migrations, readyz `databaseReachable: true` | 2026-12-02 |
 | `readyz` | `databaseReachable: true`, `redisReachable: true`, providers 1 | 2026-12-02 |
-| `pnpm build` | `apps/web` tsc + vite build clean (243 kB JS / 74 kB gzip) | 2026-12-02 |
+| `pnpm build` | `apps/web` tsc + vite build clean (324 kB JS / 96 kB gzip + self-hosted fonts) | 2026-12-03 |
+| profile endpoints | `/api/auth/list-sessions` 200, update-user 200, revoke-other-sessions 200 with session cookie | 2026-12-03 |
 | `pnpm load:smoke` | 20 conns / 10 s: **321 rps, p50 52 ms, p97.5 152 ms**, 0 non-2xx (after key cache + round-trip cuts) | 2026-12-02 |
 | per-IP limiter under load (before the dev bypass) | 120-burst bucket rejected 104,778 of 105,005 requests with 429 — it works | 2026-12-02 |
 | `pnpm compose:prod:up` | image builds, migrations run, api `healthy`, `/readyz` live, signup→key→402→credit→chat ok, worker `matched: true` | 2026-12-02 |

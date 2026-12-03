@@ -87,10 +87,12 @@ Set `TRUSTED_ORIGINS` when the console runs on another origin.
 ## Console
 
 `pnpm dev:web` serves the console at `:5173` (proxying the API): a logged-out landing page, a public
-model catalog at `#/models` (with model detail pages), and the signed-in workspace (overview,
-playground with streaming replies and local chat history, models with a sortable table view, keys,
-credits, usage with CSV export, and admin). `#/pricing` is public; ⌘K opens search; the top bar has a
-theme toggle.
+model catalog at `#/models` (with model detail pages), a public price list at `#/pricing`, and the
+signed-in workspace. The workspace uses a persistent left sidebar (workspace + admin groups, credit,
+account) with a slim contextual header; it covers overview, playground with streaming replies and
+local chat history, models with a sortable table view, keys, credits, usage with CSV export,
+profile & security (display name, password, active sessions) and the admin surfaces. ⌘K opens search;
+the theme toggle lives in the sidebar (public header when signed out).
 The design language and the reference notes for it live in `docs/design/reference-notes.md`.
 
 ## TypeScript SDK

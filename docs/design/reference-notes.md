@@ -36,6 +36,25 @@ Captured with the `rea` browser tools at 1440×1000 (home, `/models`, `/chat`). 
   a single violet accent (~`#7c3aed`) used only for primary actions and active states.
 - Status colour is restrained: green/red only in small pills.
 
+## Measured tokens (openrouter.ai, 2025-12)
+
+Captured from the live public site with CDP computed styles; these are reference values, not copies
+of their assets or fonts.
+
+| Token | Value |
+|---|---|
+| Canvas | `#fcfcfe`; cards `#ffffff`; dark canvas `#09090b` |
+| Ink | `#03080a`; muted `#505456`; faint `#8f9193` |
+| Accent | `#7624f4` primary, `#6520d6` hover |
+| Borders | `rgba(3,8,10,.08)` hairline, `rgba(3,8,10,.14)` strong |
+| Radii | 6px controls, 8–12px cards, 16px feature panels |
+| Type | 14px/1.65 body at 450; hero 60–72px/700 with −0.045em tracking; mono for overlines and ids |
+| Buttons | 44px hero, 36px app; 6px radius; 500 weight |
+| Header | 56–60px, hairline bottom, search pill with `⌘K` |
+
+The proprietary brand face is replaced with Plus Jakarta Sans (OFL) and Geist Mono; the hero visual
+is drawn in CSS rather than copying their illustration.
+
 ## What this console implements
 
 - Same skeleton: sticky top bar, centred 1200 px content, hairline section rules, violet primary.
@@ -58,6 +77,10 @@ Captured with the `rea` browser tools at 1440×1000 (home, `/models`, `/chat`). 
   uses, with the margin and round-up rules stated plainly.
 - **Models table view**: persisted cards/table toggle with sortable columns and `aria-sort`.
 - **Usage CSV export**: exports exactly the filtered rows on screen (RFC 4180 quoting).
+- **Console shell**: persistent left sidebar (workspace/admin groups, available credit, account),
+  slim contextual header (page crumb, ⌘K search, docs), and a mobile drawer with backdrop + Escape.
+- **Profile & security** (`#/profile`): display name, read-only login email, password change with
+  session revocation, and a list of active sessions with per-session revoke.
 - Admin provider health auto-refreshes every 30 s while the tab is visible.
 - Tables: 11 px uppercase headers, tabular numbers right-aligned, monospace ids/prefixes, empty
   states that name the next action.
