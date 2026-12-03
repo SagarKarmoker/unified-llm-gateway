@@ -368,6 +368,21 @@
         ]
       }
     },
+    "/public/models": {
+      "get": {
+        "operationId": "PublicModelsController_list",
+        "summary": "Public model catalog (aliases, provider, context, list price)",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "public"
+        ]
+      }
+    },
     "/admin/overview": {
       "get": {
         "operationId": "AdminController_overview",
