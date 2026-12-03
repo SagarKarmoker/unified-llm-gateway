@@ -110,3 +110,17 @@ export interface PricingRule {
   costCompletionMicroPer1k: string;
   effectiveFrom: string;
 }
+
+export interface PublicModelPricing {
+  marginBps: number;
+  promptUsdPer1M: string;
+  completionUsdPer1M: string;
+}
+
+export interface PublicModel {
+  id: string;
+  provider: { id: string; name: string };
+  contextWindow: number | null;
+  routes: number;
+  pricing: PublicModelPricing | null;
+}

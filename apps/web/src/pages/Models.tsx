@@ -1,134 +1,199 @@
-import {
-  Card,
-  EmptyState,
-  ErrorBox,
-  Loading,
-  PageHeader,
-  Snippet,
-  TableWrap,
-} from '../components/ui';
+import { useMemo, useState } from 'react';
+import { EmptyState, ErrorBox, Loading, PageHeader, Snippet } from '../components/ui';
 import { useApi } from '../hooks/useApi';
-import { bearer, chatSnippet, embeddingsSnippet, modelsSnippet } from '../snippets';
-import type { ApiKeyRecord } from '../types';
+import { chatSnippet } from '../snippets';
+import type { ApiKeyRecord, PublicModel } from '../types';
 
-const MODEL_LIST_SHAPE = [
-  '{',
-  '  "object": "list",',
-  '  "data": [',
-  '    { "id": "MODEL_ALIAS", "object": "model", "owned_by": "PROVIDER_ID" }',
-  '  ]',
-  '}',
-].join('\n');
-
-const ERRORS = [
-  { status: '401', code: 'invalid_api_key', action: 'Key missing, revoked or mistyped.' },
-  { status: '402', code: 'insufficient_credits', action: 'Top up, then retry.' },
-  { status: '403', code: 'model_not_allowed', action: 'The alias is not routed or your key lacks the scope.' },
-  { status: '429', code: 'rate_limit_exceeded', action: 'Wait for Retry-After, then back off.' },
-  { status: '502', code: 'provider_unavailable', action: 'Retry; failover tries the next provider.' },
-  { status: '503', code: 'pricing_not_configured', action: 'Admin must add a pricing rule for the alias.' },
+const MODEL_COLOURS = [
+  '#0ea5e9', '#7c3aed', '#16a34a', '#f97316', '#db2777', '#0f766e', '#ca8a04', '#4f46e5',
 ];
 
-export function ModelsPage() {
-  const keys = useApi<{ data: ApiKeyRecord[] }>('/console/keys');
-  const activeKeys = (keys.data?.data ?? []).filter((key) => !key.revokedAt);
-  const prefix = activeKeys[0]?.prefix;
+function colourFor(providerId: string): string {
+  let hash = 0;
+  for (const char of providerId) hash = (hash * 31 + char.charCodeAt(0)) % 997;
+  return MODEL_COLOURS[hash % MODEL_COLOURS.length]!;
+}
+
+function compactNumber(value: number): string {
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
+  if (value >= 1_000) return `${Math.round(value / 1_000)}k`;
+  return String(value);
+}
+
+function priceLabel(pricing: PublicModel['pricing']): string {
+  if (!pricing) return 'Price on request';
+  return `$${Number(pricing.promptUsdPer1M).toFixed(2)}/M in · $${Number(
+    pricing.completionUsdPer1M,
+  ).toFixed(2)}/M out`;
+}
+
+export function ModelsPage({ signedIn = true }: { signedIn?: boolean }) {
+  const models = useApi<{ data: PublicModel[] }>('/public/models');
+  const keys = useApi<{ data: ApiKeyRecord[] }>(signedIn ? '/console/keys' : null);
+  const [query, setQuery] = useState('');
+  const [provider, setProvider] = useState('all');
+
+  const activePrefix = (keys.data?.data ?? []).find((key) => !key.revokedAt)?.prefix;
+
+  const providers = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const model of models.data?.data ?? []) {
+      counts.set(model.provider.name, (counts.get(model.provider.name) ?? 0) + 1);
+    }
+    return [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  }, [models.data]);
+
+  const visible = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return (models.data?.data ?? []).filter((model) => {
+      if (provider !== 'all' && model.provider.name !== provider) return false;
+      if (!needle) return true;
+      return (
+        model.id.toLowerCase().includes(needle) ||
+        model.provider.name.toLowerCase().includes(needle)
+      );
+    });
+  }, [models.data, provider, query]);
 
   return (
     <div className="stack">
       <PageHeader
-        eyebrow="Reference"
+        eyebrow="Catalog"
         title="Models"
-        description="Model IDs are resolved server-side to one or more providers. Ask the API for the catalog your key can call — there is no separate model dashboard for users."
+        description="Every alias your account can call, with the list price after platform margin. One OpenAI-compatible endpoint, many providers behind it."
+        actions={
+          <a className="button" href="/docs" target="_blank" rel="noreferrer">
+            API reference ↗
+          </a>
+        }
       />
 
-      {keys.error && <ErrorBox message={keys.error} onRetry={keys.reload} />}
+      {models.error && <ErrorBox message={models.error} onRetry={models.reload} />}
 
-      <Card
-        title="1 · List available models"
-        description="GET /v1/models — OpenAI-compatible list, filtered to enabled aliases."
-        actions={
-          keys.loading ? (
-            <Loading label="Checking your keys…" />
-          ) : prefix ? (
-            <span className="pill mono">using {prefix}...</span>
-          ) : undefined
-        }
-      >
-        <Snippet code={modelsSnippet(prefix)} label="Copy the list-models request" />
-        <p className="muted small">Response shape:</p>
-        <Snippet code={MODEL_LIST_SHAPE} label="Copy the model list response shape" />
-        {!activeKeys.length && !keys.loading && (
-          <EmptyState
-            title="You need an API key first"
-            hint="The catalog endpoint authenticates with a bearer key, not the console session."
-            action={
-              <a className="button primary" href="#/keys">
-                Create an API key
-              </a>
-            }
-          />
-        )}
-      </Card>
+      <div className="catalog">
+        <aside className="catalog-side" aria-label="Filters">
+          <div className="filter-group">
+            <span className="filter-label">Provider</span>
+            <button
+              type="button"
+              className={provider === 'all' ? 'filter-item active' : 'filter-item'}
+              onClick={() => setProvider('all')}
+            >
+              <span>All providers</span>
+              <span className="filter-count">{models.data?.data.length ?? 0}</span>
+            </button>
+            {providers.map(([name, count]) => (
+              <button
+                key={name}
+                type="button"
+                className={provider === name ? 'filter-item active' : 'filter-item'}
+                onClick={() => setProvider(name)}
+              >
+                <span>{name}</span>
+                <span className="filter-count">{count}</span>
+              </button>
+            ))}
+          </div>
+          <p className="muted small catalog-note">
+            Prices are per 1M tokens and already include the platform margin. Billing is per token,
+            rounded up at settlement.
+          </p>
+        </aside>
 
-      <Card
-        title="2 · Call a model"
-        description="POST /v1/chat/completions bills prompt + completion tokens against your prepaid credit."
-      >
-        <Snippet code={chatSnippet(prefix)} label="Copy the chat completion request" />
-        <ul className="notes">
-          <li>
-            Replace <code>MODEL_ALIAS</code> with an <code>id</code> from the list response above.
-          </li>
-          <li>
-            Add <code>"stream": true</code> for SSE chunks; the charge settles when the stream ends
-            or the client disconnects.
-          </li>
-          <li>
-            Send an <code>x-request-id</code> header to make retries idempotent.
-          </li>
-        </ul>
-      </Card>
+        <section className="catalog-main" aria-label="Model list">
+          <div className="catalog-toolbar">
+            <input
+              type="search"
+              className="search"
+              placeholder="Search models or providers..."
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              aria-label="Search models"
+            />
+            <span className="muted small">
+              {models.loading ? 'Loading...' : `${visible.length} of ${models.data?.data.length ?? 0}`}
+            </span>
+          </div>
 
-      <Card
-        title="3 · Embeddings"
-        description="POST /v1/embeddings — same key, billed per prompt token."
-      >
-        <Snippet code={embeddingsSnippet(prefix)} label="Copy the embeddings request" />
-      </Card>
+          {models.loading && <Loading label="Loading catalog..." />}
 
-      <Card title="Errors you will meet" description="Branch on the code, never on the message.">
-        <TableWrap>
-          <table>
-            <caption className="sr-only">Gateway error codes</caption>
-            <thead>
-              <tr>
-                <th scope="col" className="num">
-                  Status
-                </th>
-                <th scope="col">Code</th>
-                <th scope="col">What to do</th>
-              </tr>
-            </thead>
-            <tbody>
-              {ERRORS.map((row) => (
-                <tr key={row.code}>
-                  <td className="num mono">{row.status}</td>
-                  <td className="mono">{row.code}</td>
-                  <td className="muted">{row.action}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </TableWrap>
-        <p className="muted small">
-          Full contracts live in the{' '}
-          <a className="link" href="/docs" target="_blank" rel="noreferrer">
-            API reference
-          </a>
-          . Auth header helper: <code className="inline-code">{bearer(prefix)}</code>
-        </p>
-      </Card>
+          {!models.loading && visible.length === 0 && (
+            <EmptyState
+              title="No models match"
+              hint={
+                models.data?.data.length
+                  ? 'Clear the search or pick another provider.'
+                  : 'An admin has not enabled any aliases yet. Seed the catalog with `pnpm catalog:seed`.'
+              }
+              action={
+                (models.data?.data.length ?? 0) > 0 ? (
+                  <button
+                    type="button"
+                    className="ghost"
+                    onClick={() => {
+                      setQuery('');
+                      setProvider('all');
+                    }}
+                  >
+                    Clear filters
+                  </button>
+                ) : undefined
+              }
+            />
+          )}
+
+          <ul className="model-list">
+            {visible.map((model) => (
+              <li className="model-card" key={model.id}>
+                <span
+                  className="provider-logo"
+                  style={{ background: colourFor(model.provider.id) }}
+                  aria-hidden="true"
+                >
+                  {model.provider.name.slice(0, 1).toUpperCase()}
+                </span>
+                <div className="model-body">
+                  <div className="model-title-row">
+                    <h3>{model.id}</h3>
+                    {model.routes > 1 && (
+                      <span className="badge">{model.routes} routes</span>
+                    )}
+                    {model.contextWindow && (
+                      <span className="badge">{compactNumber(model.contextWindow)} ctx</span>
+                    )}
+                  </div>
+                  <p className="muted small">
+                    by {model.provider.name}
+                    {model.pricing ? ` · margin ${(model.pricing.marginBps / 100).toFixed(0)}%` : ''}
+                  </p>
+                  <p className="model-price">{priceLabel(model.pricing)}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+
+          <div className="card">
+            <div className="card-head">
+              <div className="card-title">
+                <h3>Call any alias</h3>
+                <p className="muted small">
+                  {activePrefix
+                    ? `Using your key ${activePrefix}…`
+                    : signedIn
+                      ? 'Create an API key to run this request.'
+                      : 'Create an account to get a key and run this request.'}
+                </p>
+              </div>
+              {!activePrefix && (
+                <a className="button primary" href={signedIn ? '#/keys' : '#/signup'}>
+                  {signedIn ? 'Create key' : 'Get a key'}
+                </a>
+              )}
+            </div>
+            <Snippet code={chatSnippet(activePrefix)} label="Copy the chat completion request" />
+          </div>
+        </section>
+      </div>
     </div>
   );
 }

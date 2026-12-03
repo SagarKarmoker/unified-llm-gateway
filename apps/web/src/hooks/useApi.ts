@@ -13,7 +13,7 @@ export interface ApiState<T> {
  * so a hook beats a data library here (ADR-0011 keeps the bundle dependency-free).
  * Responses arriving after unmount or after a newer request are dropped.
  */
-export function useApi<T>(path: string): ApiState<T> {
+export function useApi<T>(path: string | null): ApiState<T> {
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -23,6 +23,14 @@ export function useApi<T>(path: string): ApiState<T> {
 
   useEffect(() => {
     let live = true;
+    if (!path) {
+      setData(null);
+      setLoading(false);
+      setError(null);
+      return () => {
+        live = false;
+      };
+    }
     setLoading(true);
     setError(null);
 

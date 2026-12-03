@@ -13,6 +13,7 @@ export default defineConfig({
       '/console': api,
       '/admin': api,
       '/v1': api,
+      '/public': api,
       '/payments': api,
       '/healthz': api,
       '/readyz': api,
