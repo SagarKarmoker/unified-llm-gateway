@@ -24,9 +24,12 @@ export class RateLimitGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const request = context.switchToHttp().getRequest<Request & { apiKeyId?: string }>();
-    const key = request.apiKeyId;
-    if (!key) return true; // fail open if guard order changes; ApiKeyGuard owns auth
+    const request = context.switchToHttp().getRequest<
+      Request & { apiKeyId?: string; user?: { id: string } }
+    >();
+    // Session-authenticated routes (console playground) have no key: bucket per user instead.
+    const key = request.apiKeyId ?? (request.user ? `session:${request.user.id}` : undefined);
+    if (!key) return true; // fail open if guard order changes; the auth guard owns auth
 
     const cost =
       this.reflector.getAllAndOverride<number>(RATE_LIMIT_METADATA, [

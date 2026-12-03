@@ -15,6 +15,7 @@ import { KeysController } from './keys/keys.controller';
 import { ModelsController } from './models.controller';
 import { MetricsController } from './observability/metrics.controller';
 import { PublicModelsController } from './public/public-models.controller';
+import { ConsoleChatController } from './console/chat.controller';
 import { AdminController } from './admin/admin.controller';
 import { createPaymentProvider } from '@gateway/payments';
 import { PaymentService } from './payments/payments.service';
@@ -53,6 +54,7 @@ import type { LedgerPort } from '@gateway/ledger';
     EmbeddingsController,
     MetricsController,
     PublicModelsController,
+    ConsoleChatController,
     AdminController,
     PaymentsController,
   ],

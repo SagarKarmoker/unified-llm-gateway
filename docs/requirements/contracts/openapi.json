@@ -383,6 +383,45 @@
         ]
       }
     },
+    "/console/chat/completions": {
+      "post": {
+        "operationId": "ConsoleChatController_create",
+        "summary": "Playground chat completion billed to the signed-in user",
+        "parameters": [
+          {
+            "name": "x-request-id",
+            "required": true,
+            "in": "header",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatCompletionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "console"
+        ],
+        "security": [
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/admin/overview": {
       "get": {
         "operationId": "AdminController_overview",
