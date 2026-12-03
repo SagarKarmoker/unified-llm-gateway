@@ -49,9 +49,15 @@ Captured with the `rea` browser tools at 1440×1000 (home, `/models`, `/chat`). 
   alias, route count, context, and price per 1M tokens (from the public catalog endpoint); each
   card opens a **model detail** page with list price, context, margin and ready-to-copy requests.
 - **Playground**: session-authenticated chat billed to the same ledger (no key copy needed), with a
-  model picker, suggestion chips, per-turn cost and a composer that sends on Enter.
+  model picker, suggestion chips, per-turn cost and a composer that sends on Enter. Replies stream
+  token-by-token over SSE with a Stop control; the last chunk reports usage and the exact charge.
+  Recent chats persist in the browser (localStorage, max 20) and can be reopened or cleared.
 - **Command palette** (⌘K / Ctrl-K): searches workspace pages, admin sections and the model catalog.
 - **Dark mode** toggle (top bar), persisted in `localStorage`, applied before first paint.
+- **Pricing page** (`#/pricing`): public per-1M price table from the same catalog the billing path
+  uses, with the margin and round-up rules stated plainly.
+- **Models table view**: persisted cards/table toggle with sortable columns and `aria-sort`.
+- **Usage CSV export**: exports exactly the filtered rows on screen (RFC 4180 quoting).
 - Admin provider health auto-refreshes every 30 s while the tab is visible.
 - Tables: 11 px uppercase headers, tabular numbers right-aligned, monospace ids/prefixes, empty
   states that name the next action.
@@ -61,6 +67,7 @@ Captured with the `rea` browser tools at 1440×1000 (home, `/models`, `/chat`). 
 
 - No provider logos or marketing copy are used; provider marks are colour-hashed initials.
 - No table view for models (list only), no pinned models, no benchmark columns.
-- Playground is non-streaming and single-conversation; no chat history or rooms.
+- Playground has no server-side history or rooms (browser-local only) and no parameters panel.
 - Palette searches pages and models, not request logs or docs content.
+- Usage export is page-scoped until an export endpoint exists.
 - Provider health auto-polling and usage export remain in `docs/design/console-notes.md`.

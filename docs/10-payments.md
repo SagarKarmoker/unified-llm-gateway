@@ -114,3 +114,14 @@ top-up screen (`D3` in [03-inception.md](./03-inception.md#3-decision-log)).
 ---
 
 [← Prev](./09-operations.md) · [Index](./index.md) · [Next →](./11-governance.md)
+
+
+## Settlement and overage
+
+A request reserves a hold sized from a token estimate, then settles to the provider's reported
+usage. When actual usage exceeds the hold, the gateway settles the hold and charges the difference
+through `LedgerPort.charge()` (`ref=<requestId>:overage`, idempotent). The balance can never go
+negative: if the overage is not fully collectable, the affordable part is debited and the usage row
+is flagged `review: overage_uncovered` in the audit trail plus the
+`gateway_overage_uncovered_micro_total` metric. A shortfall is an operations signal, not a reason to
+fail a delivered response.

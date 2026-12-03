@@ -81,7 +81,7 @@ docs/
   architecture/               hld.md, lld.md, domain-model.md, erd.md, threat-model.md
   adr/                        NNNN-title.md
   design/                     reference-notes.md (openrouter.ai parity findings)
-  operations/                 raid.md, tech-debt.md, runbooks/, postmortems/
+  operations/                 second-provider.md, raid.md, tech-debt.md, runbooks/, postmortems/
   release/                    uat-YYYY-MM-DD.md, release-notes-*.md
 ```
 

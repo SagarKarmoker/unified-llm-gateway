@@ -88,7 +88,9 @@ Set `TRUSTED_ORIGINS` when the console runs on another origin.
 
 `pnpm dev:web` serves the console at `:5173` (proxying the API): a logged-out landing page, a public
 model catalog at `#/models` (with model detail pages), and the signed-in workspace (overview,
-playground, models, keys, credits, usage, admin). ⌘K opens search; the top bar has a theme toggle.
+playground with streaming replies and local chat history, models with a sortable table view, keys,
+credits, usage with CSV export, and admin). `#/pricing` is public; ⌘K opens search; the top bar has a
+theme toggle.
 The design language and the reference notes for it live in `docs/design/reference-notes.md`.
 
 ## TypeScript SDK
@@ -119,7 +121,7 @@ rate limits are admin-editable at `/admin/settings`; per-model pricing is append
 |---|---|---|
 | ops | `GET /healthz`, `GET /readyz`, `GET /metrics` | none (`/metrics` should be network-restricted) |
 | identity | `/api/auth/*` (sign-up, sign-in, get-session, sign-out) | Better Auth |
-| console | `GET /console/me`, `GET/POST /console/keys`, `DELETE /console/keys/:id`, `GET /console/usage` (paged/filtered), `GET /console/usage/daily`, `GET /console/invoices`, `POST /console/chat/completions` (playground, billed) | session cookie |
+| console | `GET /console/me`, `GET/POST /console/keys`, `DELETE /console/keys/:id`, `GET /console/usage` (paged/filtered), `GET /console/usage/daily`, `GET /console/invoices`, `POST /console/chat/completions` (playground, billed, `stream=true` SSE) | session cookie |
 | admin | `GET/PUT /admin/settings`, `POST /admin/registry/reload`, `GET /admin/overview`, provider/model CRUD, `POST /admin/models/:id/routes`, `DELETE /admin/models/:id/routes/:providerId`, `GET /admin/models/:id/pricing`, `POST /admin/pricing`, `GET /admin/users/:id/ledger`, `POST /admin/users/:id/adjustments`, `POST /admin/holds/reap`, `GET /admin/reconciliation` | session cookie + `admin` role |
 | payments | `POST /payments/intents`, `POST /payments/nowpayments/ipn` (raw body, HMAC-SHA512) | session / provider signature |
 | public | `GET /public/models` (catalog with list prices) | none (rate limited by IP) |
@@ -127,13 +129,16 @@ rate limits are admin-editable at `/admin/settings`; per-model pricing is append
 | public | `POST /v1/chat/completions` (`stream=false` JSON, `stream=true` SSE, billed per token) | bearer API key + `chat` scope |
 | public | `POST /v1/embeddings` (billed per prompt token) | bearer API key |
 
-Public routes are rate limited per API key (Redis token bucket) and return `429` with `Retry-After`
-and `x-ratelimit-*` headers. Every request carries `x-request-id`; `/metrics` exposes RED metrics plus
-gateway counters. The OpenAPI contract is committed at `docs/requirements/contracts/openapi.json`
-(`pnpm openapi`, enforced by CI).
+Public routes are rate limited per API key and per IP (Redis token buckets) and return `429` with
+`Retry-After`, `RateLimit-Limit`/`Remaining`/`Reset` (sustained per minute) and
+`X-RateLimit-Burst-Limit`/`Remaining` headers. Admin routes and the payment IPN have their own
+buckets. Every request carries `x-request-id`; `/metrics` exposes RED metrics, stage span counts and
+gateway counters. The OpenAPI contract is committed at
+`docs/requirements/contracts/openapi.json` (`pnpm openapi`, enforced by CI).
 
-Streaming, provider failover, rate limiting and payments land in later sprints — the board in
-[`shared_memory.md`](./shared_memory.md) is authoritative.
+`pnpm bench` measures the billed chat path against a running API and fails when p97.5 exceeds the
+latency budget; `docs/09-operations.md` §2.2 explains how to run it on a quiet host.
+[`shared_memory.md`](./shared_memory.md) is the authoritative board.
 
 ## Layout
 

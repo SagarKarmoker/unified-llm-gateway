@@ -70,6 +70,12 @@ worktrees.
 
 | Date | Item | Evidence |
 |---|---|---|
+| 2026-12-03 | **Round 6 / lane A** span context (`AsyncLocalStorage`), `http_spans` opt-in log, `gateway_spans_total`, zero-dependency `scripts/bench.mjs` + ops bench section | 39 observability tests; bench PASS on mock |
+| 2026-12-03 | **Round 6 / lane B** admin + IPN buckets with settings/env precedence, IPN replay window, standard `RateLimit-*` headers, `unauthorized` for missing sessions | 114 tests; stale IPN → 400 live |
+| 2026-12-03 | **Round 6 / lane C** ledger `charge()` overage with review flag, provider reconciliation skips synthetic ids, throttled `last_used_at` on cache hits | 129 tests; balance invariant held |
+| 2026-12-03 | **Round 6 / lane D** shared token estimator with per-provider override, full OpenAI-compatible option forwarding + error mapping, `add-provider` CLI + runbook | 53 tests; CLI dry-run verified |
+| 2026-12-03 | **Round 6 / lane E** models table view, usage CSV export, public `#/pricing` page | web build clean; CDP screenshots |
+| 2026-12-03 | **Round 6 / integration** console SSE streaming + playground history, sampling options in DTO/contract, env schema for new knobs, CSV tests, contract + SDK regen (34 paths) | 452 tests, coverage 93.6/88.2/86.2/93.6 |
 | 2026-12-02 | SDLC document set (14 files + index) | `docs/index.md`, links checked |
 | 2026-12-02 | pnpm workspace, strict TS base, vitest, CI workflow | `pnpm verify` green |
 | 2026-12-02 | `@gateway/config` typed env with fail-fast + empty-placeholder handling | 7 tests |
@@ -123,9 +129,29 @@ worktrees.
 | 2026-12-02 | **S2-D** `@gateway/ratelimit` Redis token bucket (Lua, fail-open), `RateLimitGuard` on chat+models with headers | 6 tests; smoke burst rejects |
 | 2026-12-02 | **S2-A** `/v1/chat/completions`: estimate → hold → provider → settle → usage + audit, replay guard, charge capped at hold | 5 gateway tests + smoke charges 12.5 USD balance |
 
-Verification totals: **319 tests / 50 files**, coverage 92.7% stmts / 85.4% branches; 34 contract paths; landing, catalog, detail, playground, palette and dark mode verified by screenshots, live production invoice + public IPN verified, worker run verified, coverage gate green (65/55/60/65), **6 projects typecheck clean**, 9-step end-to-end smoke PASS.
+Verification totals: **452 tests / 63 files**, coverage 93.6% stmts / 88.2% branches / 86.2% functions;
+34 contract paths; landing, catalog, pricing, table view, detail, playground (streaming + history),
+palette, admin settings and dark mode verified by screenshots; latency harness exercised against the
+mock provider; IPN replay window and rate-limit headers verified live; worker run verified; coverage
+gate green (85/80/80/85); **all projects typecheck clean**; 14-step end-to-end smoke PASS.
 
 ---
+
+### Round 6 — five parallel sub-agents (manager-integrated)
+
+| Lane | Scope | Commits |
+|---|---|---|
+| A | observability spans, `pnpm bench` NFR harness, ops docs | 5 |
+| B | admin/IPN throttling, IPN replay window, `RateLimit-*` headers, session error taxonomy | 4 |
+| C | ledger overage charge, reconciliation filtering, `last_used_at` touch | 4 |
+| D | token estimator, OpenAI-compatible fidelity, `add-provider` CLI + runbook | 4 |
+| E | models table, usage CSV, public pricing page | 3 |
+
+Integration (manager): SSE console streaming + playground local history, sampling fields exposed in
+the DTO/contract, env schema for the new knobs, `ApiKeyGuard` clock made injectable (DI boot fix),
+CSV unit tests, contract + SDK regeneration, docs/board updates. Each lane ran targeted suites only;
+the manager ran the full gate after merging.
+
 
 ## 5. Sprint 2 — board
 
@@ -251,14 +277,14 @@ integrator.
 | ID | Item | Status |
 |---|---|---|
 | S5-1 | Console polish: model browser, provider health, charts, invoices, paging, a11y | `done` (remaining extras in `docs/design/console-notes.md` §5) |
-| S5-2 | Second live provider with real pricing rules + tokenizer differences | `todo` (needs provider credentials) |
+| S5-2 | Second live provider with real pricing rules + tokenizer differences | `ready` — adapter, tokenizer override, `scripts/add-provider.mjs` and runbook shipped; needs provider credentials |
 | ~~S5-3~~ | Embeddings endpoint | `done` |
-| S5-4 | ≤80 ms overhead NFR (TD-36/TD-42) | `partial` (load runs in CI; needs a quiet host) |
+| S5-4 | ≤80 ms overhead NFR (TD-36/TD-42) | `partial` — `pnpm bench` harness ships and gates p97.5; evidence needs the VM |
 | S5-5 | Named Cloudflare tunnel + DNS, TLS reverse proxy, VM go-live | `blocked` (domain) |
 | S5-6 | One real paid IPN validation (production invoice `5994534438`) | `blocked` (payment) |
-| S5-8 | Playground streaming + chat history/rooms | `todo` |
-| S5-9 | Models table view, benchmarks, pinned models | `todo` |
-| S5-10 | Distributed tracing (spans) before launch hardening | `todo` |
+| ~~S5-8~~ | Playground streaming + history | `done` (SSE streaming, browser-local history; rooms are post-launch) |
+| S5-9 | Models table view, benchmarks, pinned models | `partial` (table view done; no benchmark data source) |
+| S5-10 | Distributed tracing (spans) | `partial` (in-process span tree; no OTLP exporter) |
 | ~~S5-7~~ | SDK types generated from the contract | `done` |
 
 ### Later / not v1
@@ -274,41 +300,41 @@ Cards/Stripe, postpaid credit lines, orgs/teams, BYOK, fine-tuning, batch API, o
 | ~~TD-8b~~ | ~~IP limits env-only~~ | resolved: in `platform_settings`, live without restart |
 | ~~TD-38~~ | ~~forwarded headers always trusted~~ | resolved: `TRUST_PROXY_HEADERS=false` buckets on the socket peer |
 | ~~TD-39~~ | ~~readyz does not ping Redis~~ | resolved: bounded Redis ping in `/readyz` |
-| TD-36 | p50 improved (51→45 ms), p97.5 still 120–200 ms vs the ≤80 ms NFR; variance on the dev laptop exceeds the signal | benchmark on a quiet host; prepared statements; single Lua for both buckets |
+| TD-36 | p97.5 120–200 ms on the laptop vs the ≤80 ms NFR; harness now exists and can gate the VM run | benchmark on the VM; prepared statements; single Lua for both buckets |
 | TD-42 | Load measurements on this laptop vary ±40%; NFR verification needs a quiet host | run the benchmark in CI or on the VM before launch |
-| TD-37 | `lastUsedAt` only updates on a key-cache miss (up to 60 s stale) | acceptable; revisit with async touch |
+| ~~TD-37~~ | ~~`lastUsedAt` only on cache miss~~ | resolved: throttled fire-and-forget touch on cache hits |
 | ~~TD-3~~ | ~~no compose api service~~ | resolved: prod compose builds/runs api + worker |
 | TD-4 | `seed:credit` is non-idempotent by design | replaced by real top-ups in S3-1 |
 | ~~TD-5~~ | ~~admin bootstrap missing~~ | resolved: `pnpm admin:grant` + `AdminGuard` |
-| TD-6 | Session guard returns `invalid_api_key` for missing session | cosmetic; align when error taxonomy grows |
-| TD-7 | Charge is capped at the hold; under-estimate undercharges | add `LedgerPort.charge()` overage path in S2-C |
+| ~~TD-6~~ | ~~session guard error code~~ | resolved: `unauthorized` (401) for missing sessions; API keys keep `invalid_api_key` |
+| ~~TD-7~~ | ~~charge capped at the hold~~ | resolved: `charge()` overage + `review: overage_uncovered` when uncollectable |
 | ~~TD-8~~ | ~~no per-IP bucket~~ | resolved; IP limits are env-only, not dashboard-editable (TD-8b) |
-| TD-9 | Rate limit headers use `burst` as the limit value | expose sustained rate too when D6 is decided |
+| ~~TD-9~~ | ~~rate-limit header semantics~~ | resolved: `RateLimit-*` = sustained/min, `X-RateLimit-Burst-*` separate |
 | ~~TD-10~~ | ~~redis no shutdown~~ | resolved: shared `RedisConnection.onApplicationShutdown` + SIGTERM quit for the IP client |
 | ~~TD-11~~ | ~~No failover/retry~~ | resolved by S2-C |
 | TD-12 | Streaming id is derived from request id; provider chunk ids are dropped | accept or map when a second provider lands |
 | TD-13 | No retry of the same provider (only failover to the next) | revisit with real provider error rates |
 | TD-14 | Breaker state is per-process, not shared | move to Redis when >1 replica |
-| TD-15 | No distributed tracing/spans (only request ids + metrics) | before M6 hardening |
+| TD-15 | In-process span tree only; no OTLP/distributed propagation across services | add an exporter when a second service or collector exists |
 | ~~TD-16~~ | ~~metrics unauthenticated~~ | resolved: `METRICS_TOKEN` header check |
 | TD-17 | Access log path label uses the matched route; unmatched paths collapse to the raw path | acceptable, watch cardinality |
 | ~~TD-18~~ | ~~no SDK types~~ | resolved: `@gateway/sdk` + CI drift gate |
 | ~~TD-19~~ | ~~routing ignores the catalog~~ | resolved: routing is DB-driven (ADR-0010) |
 | ~~TD-33~~ | ~~route priority unused~~ | resolved: holder sorts candidates by `model_routes.priority` |
 | TD-30 | Quick tunnel hostname changes on restart; invoices created against an old URL are dead | named tunnel + DNS on the VM |
-| TD-31 | Signed IPN replay window is not explicitly bounded (blocked by unique event id) | add a timestamp/age check if the provider adds signed timestamps |
+| ~~TD-31~~ | ~~IPN replay window~~ | resolved: `ipnMaxAgeSeconds` (default 3600) with newest-timestamp preference |
 | TD-28 | Settings cache is per-process (15 s) | acceptable on one VM; revisit with replicas |
 | TD-29 | `platform_settings` has no optimistic concurrency check | last write wins, audited; add version column if multi-admin |
-| TD-20 | Admin routes are not rate limited | add before public launch |
+| ~~TD-20~~ | ~~admin routes unthrottled~~ | resolved: session bucket (30/120 default, settings-editable) |
 | ~~TD-21~~ | ~~reaper has no cron~~ | resolved by S4-D worker |
 | TD-22 | Pricing rules drive billing, but the mock adapter still estimates its own cost (fallback) | real adapters require a rule (enforced) |
 | ~~TD-23~~ | ~~invoice unexercised~~ | resolved: live production invoice created (unpaid) |
 | TD-24 | No refund/exchange-rate handling for crypto amounts | D3 + Sprint 4 |
-| TD-25 | IPN endpoint has no rate limit or IP allowlist | before public launch |
+| ~~TD-25~~ | ~~IPN unthrottled~~ | resolved: IP bucket (30/60 default); allowlist still a Cloudflare/WAF decision |
 | ~~TD-26~~ | ~~intents not auto-expired~~ | resolved: `payments.expire` worker task |
 | ~~TD-27~~ | ~~reconciliation unscheduled~~ | resolved by S4-D worker |
 | ~~TD-32~~ | ~~pending intents never expire~~ | resolved by `payments.expire` worker task |
-| TD-34 | `ProviderReconciliation` reports 404s for synthetic event ids | keep prod events clean |
+| ~~TD-34~~ | ~~synthetic ids in provider recon~~ | resolved: only real payment ids are looked up; skipped count reported |
 | ~~TD-40~~ | ~~search, detail, playground, dark mode~~ | resolved; remaining: streaming playground, chat history, table view, benchmarks |
 | TD-41 | Chaos drill is manual (`scripts/chaos.sh`), not scheduled | run quarterly / before launch |
 
@@ -334,6 +360,11 @@ Cards/Stripe, postpaid credit lines, orgs/teams, BYOK, fine-tuning, batch API, o
 | AD-13 | Margin + rate limits are DB settings, per-model pricing rules override | owner wants dashboard control (D6/D10) | ADR-0008 |
 | AD-14 | Routing is built from `providers` + `models` + `model_routes` at boot/reload | admin edits must change routing | ADR-0010 |
 | AD-15 | Console is a Vite/React SPA served same-origin | cookie auth without CORS, no second server | ADR-0011 |
+| AD-16 | Overage is charged after settle; uncollectable shortfalls are flagged `overage_uncovered`, never silently capped | delivered traffic must be billed, balance may not go negative | docs/10 §Settlement |
+| AD-17 | Admin and IPN traffic get dedicated buckets; IPN is checked before HMAC and fails open | keep a bad webhook flood away from the inference limiter | docs/09 §2.1 |
+| AD-18 | Signed IPN events older than `ipnMaxAgeSeconds` are rejected; missing timestamps are accepted | bound replay without breaking provider compatibility | docs/09 §2.1 |
+| AD-19 | Rate-limit headers describe the sustained budget; burst state is a separate header pair | clients can tell throttling from a hard limit | docs/09 §2.1 |
+| AD-20 | Token estimation lives in `@gateway/providers` with a per-provider env override | gateway holds and adapter billing must not drift | docs/operations/second-provider.md |
 
 ### 7.2 Decisions
 
@@ -353,8 +384,12 @@ No engineering decision blocks the next lane. Only **owner actions** remain: pay
 | Command | Result | Date |
 |---|---|---|
 | `pnpm typecheck` | 6/6 projects clean (config, contracts, db, auth, ledger, providers, api) | 2026-12-02 |
-| `pnpm test:coverage` | 319 passed / 319, 50 files; **92.7% stmts / 85.4% branches**, gate 85/80/80/85 | 2026-12-03 |
-| UI screenshots (CDP) | landing, catalog, auth, overview, models, keys, credits, usage, admin, playground turn, detail, palette, dark mode | 2026-12-03 |
+| `pnpm test:coverage` | 452 passed / 452, 63 files; **93.6% stmts / 88.2% branches**, gate 85/80/80/85 | 2026-12-03 |
+| `pnpm bench` | mock path p97.5 13.6 ms at c=4 on the dev host; 429s excluded and reported; gate fails above `--max-p97` | 2026-12-03 |
+| rate-limit headers | live `/v1` response: `RateLimit-Limit: 120`, `Remaining: 119`, `Reset: 1`, `X-RateLimit-Burst-Limit: 20` | 2026-12-03 |
+| IPN replay window | signed event 2,791,501 s old → `400 invalid_request` with `ageSeconds`/`maxAgeSeconds` | 2026-12-03 |
+| `pnpm openapi` + `sdk:generate` | 34 paths; DTO/contract additions (`top_p`, `stop`, `max_completion_tokens`, settings knobs, `unauthorized`) | 2026-12-03 |
+| UI screenshots (CDP) | landing, catalog, pricing (public + console), models table, auth, overview, keys, credits, usage, admin settings, streaming playground + history, detail, palette, dark mode | 2026-12-03 |
 | console analytics | `usage/daily` zero-filled, `usage?limit/offset/model` with page totals, `invoices` list | 2026-12-02 |
 | latency (median of 3) | 345 rps, p50 45 ms, p97.5 120–200 ms depending on host load | 2026-12-02 |
 | resilience suites | concurrency, reaper race, IPN replay, failure modes: 10 tests, 5 consecutive clean runs | 2026-12-02 |

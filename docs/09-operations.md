@@ -50,6 +50,14 @@ maintenance work. Jobs never overlap themselves — a tick during a long run is 
 - Per-key **and per-IP**: admin-editable in `platform_settings` (`rateLimitBurst`,
   `rateLimitPerMinute`, `rateLimitIpBurst`, `rateLimitIpPerMinute`); per-key is enforced by
   `RateLimitGuard`, per-IP by the pre-auth middleware with the same 15 s settings cache.
+- Admin routes use their own session bucket (`rateLimitAdminBurst` / `rateLimitAdminPerMinute`,
+  default 30/120) after the role check; the NowPayments IPN has an IP bucket
+  (`rateLimitIpnBurst` / `rateLimitIpnPerMinute`, default 30/60) that runs before HMAC verification.
+- Headers are standard: `RateLimit-Limit`/`RateLimit-Remaining`/`RateLimit-Reset` describe the
+  sustained per-minute budget; burst state stays in `X-RateLimit-Burst-Limit`/`-Remaining`.
+- `ipnMaxAgeSeconds` (default 3600, `0` disables) rejects signed IPN events whose newest
+  `created_at`/`updated_at` is older than the window; exact redelivery is still a no-op via the
+  unique event id.
 - `/metrics` requires `x-metrics-token` when `METRICS_TOKEN` is set; leave it unset only on a
   network-restricted deployment.
 - `TRUST_PROXY_HEADERS=true` is correct **only** behind Cloudflare/the tunnel, which overwrite
