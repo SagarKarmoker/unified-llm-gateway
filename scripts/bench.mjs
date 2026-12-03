@@ -253,6 +253,7 @@ async function runPhase({ options, target, count, durationMs, label, onProgress 
   const latencies = [];
   const failures = [];
   const statuses = new Map();
+  let throttled = 0;
   const deadline = durationMs > 0 ? Date.now() + durationMs : Number.POSITIVE_INFINITY;
   const phaseStart = process.hrtime.bigint();
 
@@ -275,7 +276,10 @@ async function runPhase({ options, target, count, durationMs, label, onProgress 
       completed += 1;
       statuses.set(outcome.status, (statuses.get(outcome.status) ?? 0) + 1);
       if (outcome.ok) latencies.push(outcome.ms);
-      else if (failures.length < 5) failures.push(outcome);
+      else {
+        if (outcome.status === 429) throttled += 1;
+        else if (failures.length < 5) failures.push(outcome);
+      }
       if (onProgress && completed % onProgress.every === 0) onProgress.print(completed);
     }
   };
@@ -294,6 +298,7 @@ async function runPhase({ options, target, count, durationMs, label, onProgress 
     wallMs,
     latencies,
     failures,
+    throttled,
     statuses: Object.fromEntries([...statuses.entries()].sort((a, b) => a[0] - b[0])),
   };
 }
@@ -301,10 +306,12 @@ async function runPhase({ options, target, count, durationMs, label, onProgress 
 /** Turns the raw measurement into the report printed by both output modes. */
 export function buildReport(options, measured, warmup) {
   const latency = summarize(measured.latencies);
+  // 429s are the limiter doing its job, not a failed measurement: they are reported and excluded
+  // from the error rate so a bench on default limits still yields a latency number.
+  const throttled = measured.throttled ?? 0;
+  const attempted = measured.completed - throttled;
   const errorRate =
-    measured.completed === 0
-      ? 100
-      : ((measured.completed - measured.latencies.length) / measured.completed) * 100;
+    attempted === 0 ? (measured.completed === 0 ? 100 : 0) : ((attempted - measured.latencies.length) / attempted) * 100;
   const budgetPass = latency.count > 0 && latency.p97_5 <= options.maxP97;
   const errorPass = errorRate <= options.maxErrorRate;
   return {
@@ -316,7 +323,8 @@ export function buildReport(options, measured, warmup) {
     warmupRequests: warmup.completed,
     requests: measured.completed,
     succeeded: latency.count,
-    failed: measured.completed - latency.count,
+    failed: attempted - latency.count,
+    throttled,
     errorRate: round2(errorRate),
     rps: round2(measured.completed === 0 ? 0 : measured.completed / (measured.wallMs / 1000)),
     wallMs: round2(measured.wallMs),
@@ -356,6 +364,11 @@ export function formatHumanReport(report, options) {
     `  ${pad('requests')}${report.requests} (${report.succeeded} ok, ${report.failed} failed)`,
   );
   lines.push(`  ${pad('error rate')}${report.errorRate}% (allowed ${report.maxErrorRate}%)`);
+  if (report.throttled > 0) {
+    lines.push(`  ${pad('throttled')}${report.throttled} (429 — excluded from latency/error rate)`);
+    lines.push('  hint: raise RATE_LIMIT_BURST / RATE_LIMIT_PER_MINUTE (or the admin settings)');
+    lines.push('        for a clean run; 429s are the limiter, not gateway latency.');
+  }
   lines.push(`  ${pad('throughput')}${report.rps} req/s over ${report.wallMs} ms`);
   lines.push('');
   for (const key of ['p50', 'p95', 'p97_5', 'p99', 'mean', 'max']) {

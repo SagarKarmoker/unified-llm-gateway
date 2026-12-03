@@ -11,6 +11,9 @@ import { InsufficientFundsError, InvalidHoldError, type ChargePort, type LedgerP
 import type { SqlClient } from '@gateway/ledger';
 import { metrics } from '@gateway/observability';
 import {
+  estimateEmbeddingInputTokens,
+  estimateMessagesTokens,
+  estimateTokens,
   hasEmbeddings,
   type CircuitBreaker,
   type EmbeddingRequest,
@@ -83,21 +86,19 @@ export interface BillingOutcome {
 /** A provider that can embed: `LlmProvider` plus the optional embeddings port. */
 type EmbeddingProvider = LlmProvider & EmbeddingsPort;
 
-/** Rough token estimate used only to size the initial hold. */
-export function estimateTokens(text: string): number {
-  return Math.max(1, Math.ceil(text.length / 4));
-}
+/**
+ * Token estimates only size the initial hold; the provider's reported usage is what gets billed.
+ * The heuristic lives in `@gateway/providers` so adapters and the gateway cannot drift apart.
+ */
+export { estimateTokens } from '@gateway/providers';
 
 export function estimatePromptTokens(request: ChatCompletionRequest): number {
-  return request.messages.reduce((total, message) => total + estimateTokens(message.content), 0);
+  return estimateMessagesTokens(request.messages);
 }
 
-/** Embeddings bill prompt tokens only; the estimate sizes the hold, the provider reports the bill. */
+/** Embeddings bill prompt tokens only; an empty input still reserves one token for the hold. */
 export function estimateEmbedPromptTokens(request: EmbeddingRequest): number {
-  return Math.max(
-    1,
-    request.input.reduce((total, text) => total + estimateTokens(text), 0),
-  );
+  return Math.max(1, estimateEmbeddingInputTokens(request.input));
 }
 
 /**

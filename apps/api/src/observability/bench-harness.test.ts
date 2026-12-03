@@ -157,6 +157,17 @@ describe('scripts/bench.mjs report', () => {
     ).toBe(true);
   });
 
+  it('excludes throttled requests from the error rate but still reports them', () => {
+    const report = bench.buildReport(
+      baseOptions,
+      { ...measured([10, 20], 6), throttled: 4, statuses: { 200: 2, 429: 4 } },
+      { completed: 0 },
+    );
+    expect(report).toMatchObject({ requests: 6, succeeded: 2, throttled: 4, failed: 0, errorRate: 0 });
+    expect(report.pass).toBe(true);
+    expect(bench.formatHumanReport(report, baseOptions)).toContain('429 — excluded');
+  });
+
   it('prints the NFR comparison in the human report', () => {
     const options = { ...baseOptions };
     const pass = bench.formatHumanReport(

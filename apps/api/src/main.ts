@@ -32,7 +32,7 @@ async function bootstrap(): Promise<void> {
   app.use(httpObservability(logger));
   // Span context for the request: root `http` span + cheap stage spans. The per-request
   // `http_spans` log line is opt-in (TRACE_SPANS=true) so production stays quiet by default.
-  app.use(httpSpans(logger, { traceSpans: process.env.TRACE_SPANS === 'true' }));
+  app.use(httpSpans(logger, { traceSpans: env.TRACE_SPANS }));
   const ipRedis = new RedisConnection(env.REDIS_URL);
   const ipLimiter = new RedisTokenBucket(ipRedis.client, (error: unknown) =>
     console.error('ip_rate_limit_redis_error', error),

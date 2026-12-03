@@ -46,11 +46,23 @@ export const EnvSchema = z.object({
     .transform((value) => value === 'true'),
   RATE_LIMIT_IP_BURST: z.coerce.number().int().min(1).max(100_000).default(120),
   RATE_LIMIT_IP_PER_MINUTE: z.coerce.number().int().min(1).max(1_000_000).default(600),
+  /** Admin dashboard bucket (session-keyed), separate from inference traffic. */
+  RATE_LIMIT_ADMIN_BURST: z.coerce.number().int().min(1).max(100_000).default(30),
+  RATE_LIMIT_ADMIN_PER_MINUTE: z.coerce.number().int().min(1).max(1_000_000).default(120),
+  /** Payment IPN bucket (IP-keyed) and the signed-event replay window. */
+  RATE_LIMIT_IPN_BURST: z.coerce.number().int().min(1).max(100_000).default(30),
+  RATE_LIMIT_IPN_PER_MINUTE: z.coerce.number().int().min(1).max(1_000_000).default(60),
+  IPN_MAX_AGE_SECONDS: z.coerce.number().int().min(0).max(86_400).default(3_600),
 
   /** Optional shared secret for GET /metrics; unset leaves the endpoint open (local only). */
   METRICS_TOKEN: optionalSecret,
 
   GATEWAY_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1_000).max(600_000).default(30_000),
+  /** Opt-in per-request span tree in the access log (`http_spans`). */
+  TRACE_SPANS: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true'),
 
   NOWPAYMENTS_API_KEY: optionalString,
   NOWPAYMENTS_IPN_SECRET: optionalString,

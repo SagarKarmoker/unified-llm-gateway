@@ -609,6 +609,11 @@ export interface components {
             stream: boolean;
             temperature?: number;
             max_tokens?: number;
+            /** @description Alias for max_tokens on newer OpenAI models */
+            max_completion_tokens?: number;
+            top_p?: number;
+            /** @description A stop string or up to 4 stop sequences */
+            stop?: string | string[];
             user?: string;
         };
         EmbeddingsDto: {
@@ -696,6 +701,16 @@ export interface components {
             rateLimitIpBurst?: number;
             /** @description Sustained requests per minute per client IP (pre-auth) */
             rateLimitIpPerMinute?: number;
+            /** @description Token bucket size for the session-authenticated admin surface */
+            rateLimitAdminBurst?: number;
+            /** @description Sustained requests per minute for the admin surface */
+            rateLimitAdminPerMinute?: number;
+            /** @description Token bucket size for the NowPayments IPN endpoint per client IP */
+            rateLimitIpnBurst?: number;
+            /** @description Sustained IPN callbacks per minute per client IP */
+            rateLimitIpnPerMinute?: number;
+            /** @description Reject signed IPN events older than this many seconds (0 disables the check) */
+            ipnMaxAgeSeconds?: number;
             /** @description Minimum top-up in micro-USD */
             minTopupMicro?: string;
         };

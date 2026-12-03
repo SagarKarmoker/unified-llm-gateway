@@ -2,6 +2,7 @@
 export const GATEWAY_ERROR_CODES = [
   'invalid_request',
   'invalid_api_key',
+  'unauthorized',
   'insufficient_credits',
   'model_not_allowed',
   'forbidden',
@@ -25,6 +26,7 @@ export interface GatewayErrorSpec {
 export const GATEWAY_ERROR_SPECS: Record<GatewayErrorCode, GatewayErrorSpec> = {
   invalid_request: { httpStatus: 400, type: 'invalid_request_error', retryable: false },
   invalid_api_key: { httpStatus: 401, type: 'authentication_error', retryable: false },
+  unauthorized: { httpStatus: 401, type: 'authentication_error', retryable: false },
   insufficient_credits: { httpStatus: 402, type: 'billing_error', retryable: false },
   model_not_allowed: { httpStatus: 403, type: 'permission_error', retryable: false },
   forbidden: { httpStatus: 403, type: 'permission_error', retryable: false },

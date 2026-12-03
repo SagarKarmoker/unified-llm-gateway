@@ -15,6 +15,9 @@ export interface ApiKeyContext {
 }
 
 /** Minimal SQL surface needed to stamp `api_keys.last_used_at`. */
+/** Optional clock override for tests; not provided by the app module on purpose. */
+export const API_KEY_CLOCK = Symbol('API_KEY_GUARD_CLOCK');
+
 export interface LastUsedWriter {
   query(text: string, values?: unknown[]): Promise<unknown>;
 }
@@ -35,8 +38,13 @@ export class ApiKeyGuard implements CanActivate {
     @Inject(API_KEYS) private readonly keys: ApiKeyService,
     @Inject(Reflector) private readonly reflector: Reflector,
     @Optional() @Inject(DB_CLIENT) private readonly db?: LastUsedWriter,
-    private readonly now: () => number = Date.now,
-  ) {}
+    // Optional token so Nest does not try to resolve a bare function; tests pass a clock directly.
+    @Optional() @Inject(API_KEY_CLOCK) now?: () => number,
+  ) {
+    this.now = now ?? Date.now;
+  }
+
+  private readonly now: () => number;
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<Request & ApiKeyContext>();

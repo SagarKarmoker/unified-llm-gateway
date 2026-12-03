@@ -13,6 +13,7 @@ export const ChatCompletionRequestSchema = z.object({
   stream: z.boolean().optional().default(false),
   temperature: z.number().min(0).max(2).optional(),
   max_tokens: z.number().int().positive().max(1_000_000).optional(),
+  max_completion_tokens: z.number().int().positive().max(1_000_000).optional(),
   top_p: z.number().min(0).max(1).optional(),
   stop: z.union([z.string(), z.array(z.string()).max(4)]).optional(),
   user: z.string().max(256).optional(),

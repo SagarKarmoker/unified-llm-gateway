@@ -1111,6 +1111,30 @@
             "type": "number",
             "minimum": 1
           },
+          "max_completion_tokens": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Alias for max_tokens on newer OpenAI models"
+          },
+          "top_p": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "stop": {
+            "description": "A stop string or up to 4 stop sequences",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          },
           "user": {
             "type": "string"
           }
@@ -1320,6 +1344,26 @@
           "rateLimitIpPerMinute": {
             "type": "number",
             "description": "Sustained requests per minute per client IP (pre-auth)"
+          },
+          "rateLimitAdminBurst": {
+            "type": "number",
+            "description": "Token bucket size for the session-authenticated admin surface"
+          },
+          "rateLimitAdminPerMinute": {
+            "type": "number",
+            "description": "Sustained requests per minute for the admin surface"
+          },
+          "rateLimitIpnBurst": {
+            "type": "number",
+            "description": "Token bucket size for the NowPayments IPN endpoint per client IP"
+          },
+          "rateLimitIpnPerMinute": {
+            "type": "number",
+            "description": "Sustained IPN callbacks per minute per client IP"
+          },
+          "ipnMaxAgeSeconds": {
+            "type": "number",
+            "description": "Reject signed IPN events older than this many seconds (0 disables the check)"
           },
           "minTopupMicro": {
             "type": "string",
