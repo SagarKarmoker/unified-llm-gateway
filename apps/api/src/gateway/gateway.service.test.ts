@@ -338,11 +338,11 @@ if (!url) {
       expect(await ledger.checkInvariant(userId)).toBe(true);
     });
 
-    it('caps the charge at the reserved amount instead of overdrawing', async () => {
+    it('charges the overage instead of silently capping at the hold (TD-7)', async () => {
       const userId = await createFundedUser(1_000_000n);
       const requestId = `req_${randomUUID()}`;
 
-      // max_tokens=1 makes the hold tiny while the mock reply is longer.
+      // max_tokens=1 makes the hold tiny while the mock reply is longer than budgeted.
       const result = await service.complete({
         userId,
         apiKeyId: 'key_test',
@@ -350,7 +350,24 @@ if (!url) {
         request: { ...request, max_tokens: 1 },
       });
 
-      expect(result.chargedMicro).toBeGreaterThanOrEqual(0n);
+      const usage = await pool.query(`SELECT price_micro FROM usage_records WHERE request_id = $1`, [
+        requestId,
+      ]);
+      const fullPrice = BigInt(usage.rows[0].price_micro as string);
+      const reserve = await pool.query(
+        `SELECT amount_micro FROM ledger_entries WHERE user_id = $1 AND kind = 'reserve'`,
+        [userId],
+      );
+      const reserved = BigInt(reserve.rows[0].amount_micro as string);
+
+      // The scenario is only meaningful if the hold really was underestimated…
+      expect(reserved).toBeLessThan(fullPrice);
+      // …and the client is now billed the whole price, out of the balance, never below zero.
+      expect(result.chargedMicro).toBe(fullPrice);
+      expect(await ledger.balance(userId)).toEqual({
+        availableMicro: 1_000_000n - fullPrice,
+        reservedMicro: 0n,
+      });
       expect(await ledger.checkInvariant(userId)).toBe(true);
     });
   });
