@@ -18,10 +18,10 @@ export function PublicHeader({
 
         <nav className="topnav" aria-label="Primary">
           <a href="#/models">Models</a>
+          <a href="#/pricing">Pricing</a>
           <a href="/docs" target="_blank" rel="noreferrer">
             Docs <span aria-hidden="true">↗</span>
           </a>
-          <a href="#pricing">Pricing</a>
           <a href="#how">How it works</a>
         </nav>
 

@@ -12,6 +12,7 @@ import { ModelDetailPage } from './pages/ModelDetail';
 import { ModelsPage } from './pages/Models';
 import { OverviewPage } from './pages/Overview';
 import { PlaygroundPage } from './pages/Playground';
+import { PricingPage } from './pages/Pricing';
 import { UsagePage } from './pages/Usage';
 import { AdminCatalogPage } from './pages/admin/Catalog';
 import { AdminProvidersPage } from './pages/admin/Providers';
@@ -41,7 +42,7 @@ type Route =
   | (typeof ADMIN_NAV)[number]['route']
   | `models/${string}`;
 
-type PublicRoute = 'home' | 'models' | 'signin' | 'signup' | `models/${string}`;
+type PublicRoute = 'home' | 'models' | 'pricing' | 'signin' | 'signup' | `models/${string}`;
 
 const KNOWN_ROUTES: readonly string[] = [
   ...WORKSPACE_NAV.map((item) => item.route),
@@ -60,6 +61,7 @@ function parseRoute(hash: string): Route {
 function parsePublicRoute(hash: string): PublicRoute {
   const raw = hash.replace(/^#\/?/, '').replace(/\/+$/, '');
   if (raw === 'models') return 'models';
+  if (raw === 'pricing') return 'pricing';
   if (raw.startsWith('models/')) return decodeURIComponent(raw) as PublicRoute;
   if (raw === 'signin') return 'signin';
   if (raw === 'signup') return 'signup';
@@ -120,13 +122,16 @@ function PublicShell({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
   }, []);
 
   useEffect(() => {
-    if (route === 'home') window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    if (route === 'home' || route === 'pricing') {
+      window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+    }
   }, [route]);
 
   const items = useMemo<CommandItem[]>(() => {
     const pages: CommandItem[] = [
       { id: 'home', label: 'Home', href: '#/' },
       { id: 'models', label: 'Models', hint: 'catalog', href: '#/models' },
+      { id: 'pricing', label: 'Pricing', hint: 'list prices', href: '#/pricing' },
       { id: 'docs', label: 'API reference', hint: 'opens docs', href: '/docs' },
       { id: 'signin', label: 'Sign in', href: '#/signin' },
       { id: 'signup', label: 'Create account', href: '#/signup' },
@@ -162,6 +167,10 @@ function PublicShell({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
         ) : route === 'models' ? (
           <div className="content">
             <ModelsPage signedIn={false} />
+          </div>
+        ) : route === 'pricing' ? (
+          <div className="content">
+            <PricingPage />
           </div>
         ) : route === 'signin' || route === 'signup' ? (
           <AuthPage initialMode={route} onSignedIn={onSignedIn} />

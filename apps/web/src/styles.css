@@ -321,6 +321,41 @@ tr.dim td { opacity: 0.5; }
 .model-title-row h3 { font-size: 15px; letter-spacing: -0.01em; }
 .model-price { font-size: 12.5px; color: var(--text); font-variant-numeric: tabular-nums; }
 
+/* Cards / table switch: same data, denser comparison view. */
+.view-toggle {
+  display: inline-flex; flex-shrink: 0; background: var(--bg);
+  border: 1px solid var(--border-strong); border-radius: 8px; overflow: hidden;
+}
+.view-toggle button {
+  border: 0; border-radius: 0; background: transparent; color: var(--muted);
+  padding: 7px 12px; font-size: 12.5px; font-weight: 500;
+}
+.view-toggle button:hover { background: var(--surface-2); color: var(--text); }
+.view-toggle button.active { background: var(--surface-2); color: var(--text); font-weight: 600; }
+.view-toggle button + button { border-left: 1px solid var(--border); }
+
+.sort-button {
+  display: inline-flex; align-items: center; gap: 4px; padding: 2px 0; border: 0;
+  background: transparent; color: var(--muted); border-radius: 4px;
+  font-size: 11px; font-weight: 550; text-transform: inherit; letter-spacing: inherit;
+}
+.sort-button:hover { background: transparent; color: var(--text); }
+.sort-button.active { color: var(--text); }
+.sort-arrow { font-size: 10px; opacity: 0.7; }
+
+/* Wide tables keep their columns and scroll inside .table-wrap on small screens. */
+.model-table { min-width: 640px; }
+.pricing-table { min-width: 620px; }
+.table-note { margin-top: 10px; line-height: 1.55; max-width: 78ch; }
+
+/* Public pricing page ---------------------------------------------------- */
+.pricing-page .notes { color: var(--muted); line-height: 1.6; max-width: 82ch; }
+.pricing-cta {
+  flex-direction: row; align-items: center; justify-content: space-between;
+  gap: 18px; flex-wrap: wrap;
+}
+.pricing-cta .stack-tight { flex: 1 1 320px; }
+
 /* Auth ------------------------------------------------------------------- */
 .auth { min-height: 100%; display: grid; place-items: center; padding: 40px 24px; }
 .auth-inner {
@@ -371,6 +406,9 @@ tr.dim td { opacity: 0.5; }
   .content { padding: 22px 16px 64px; }
   .catalog { grid-template-columns: 1fr; }
   .catalog-side { position: static; }
+  .catalog-toolbar { flex-wrap: wrap; }
+  .catalog-toolbar .search { flex: 1 1 100%; }
+  .view-toggle { margin-left: auto; }
   .filter-group { flex-direction: row; flex-wrap: wrap; }
   .filter-label { width: 100%; }
   .card.split, .split { grid-template-columns: 1fr; }
@@ -509,6 +547,8 @@ tr.dim td { opacity: 0.5; }
   font-size: 15px; background: transparent;
 }
 .palette-input:focus { box-shadow: none; border-color: var(--border); }
+/* The palette input sits on a borderless surface, so it keeps a real focus ring. */
+.palette-input:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
 .palette-list { list-style: none; margin: 0; padding: 6px; max-height: 320px; overflow-y: auto; }
 .palette-item {
   display: flex; justify-content: space-between; gap: 12px; padding: 9px 12px;

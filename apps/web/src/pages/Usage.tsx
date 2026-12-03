@@ -10,10 +10,58 @@ import {
   TableWrap,
 } from '../components/ui';
 import { useApi } from '../hooks/useApi';
+import { csvFileName, downloadCsv, type CsvValue } from '../lib/csv';
 import { chatSnippet } from '../snippets';
-import type { Usage } from '../types';
+import type { Usage, UsageRow } from '../types';
 
 const PAGE_SIZE = 20;
+
+const CSV_HEADER = [
+  'timestamp',
+  'request id',
+  'model',
+  'prompt tokens',
+  'completion tokens',
+  'cost USD',
+  'status',
+] as const;
+
+/** ISO day of a settlement timestamp, so the file name carries a real range, not `undefined`. */
+function dayOf(value: string): string | null {
+  const direct = value.slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(direct)) return direct;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString().slice(0, 10);
+}
+
+/**
+ * The export mirrors the table the user is looking at: the filtered rows on the current page.
+ * Every row in `usage_records` is post-settlement by construction, so `status` is `settled`.
+ */
+function usageCsvRows(rows: UsageRow[]): CsvValue[][] {
+  return [
+    [...CSV_HEADER],
+    ...rows.map((row) => [
+      row.createdAt,
+      row.requestId,
+      row.model,
+      row.promptTokens,
+      row.completionTokens,
+      row.chargedUsd,
+      'settled',
+    ]),
+  ];
+}
+
+function exportName(model: string, rows: UsageRow[]): string {
+  const days = rows
+    .map((row) => dayOf(row.createdAt))
+    .filter((day): day is string => day !== null)
+    .sort();
+  const from = days[0] ?? 'unknown';
+  const to = days[days.length - 1] ?? 'unknown';
+  return csvFileName(`${model ? `usage-${model}` : 'usage'}-${from}_to_${to}`);
+}
 
 export function UsagePage() {
   const [offset, setOffset] = useState(0);
@@ -55,11 +103,27 @@ export function UsagePage() {
         title="Usage"
         description="Settled requests, newest first, with the tokens billed and the exact price charged."
         actions={
-          <button type="button" className="ghost" onClick={usage.reload} disabled={usage.loading}>
-            {usage.loading ? 'Refreshing...' : 'Refresh'}
-          </button>
+          <>
+            <button type="button" className="ghost" onClick={usage.reload} disabled={usage.loading}>
+              {usage.loading ? 'Refreshing...' : 'Refresh'}
+            </button>
+            <button
+              type="button"
+              className="button"
+              onClick={() => downloadCsv(exportName(model, rows), usageCsvRows(rows))}
+              disabled={rows.length === 0}
+              title="Download the filtered rows shown here as CSV"
+              aria-describedby="usage-export-hint"
+            >
+              Export CSV
+            </button>
+          </>
         }
       />
+      <p className="hint" id="usage-export-hint">
+        Export writes the rows currently shown (filter and page included) to a CSV file in your
+        browser. Timestamps and amounts are exactly what the ledger recorded.
+      </p>
 
       <section className="grid" aria-label="Lifetime totals">
         <StatCard
