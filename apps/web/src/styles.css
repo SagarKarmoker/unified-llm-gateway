@@ -348,6 +348,14 @@ tr.dim td { opacity: 0.5; }
 .pricing-table { min-width: 620px; }
 .table-note { margin-top: 10px; line-height: 1.55; max-width: 78ch; }
 
+/* Public pricing page ---------------------------------------------------- */
+.pricing-page .notes { color: var(--muted); line-height: 1.6; max-width: 82ch; }
+.pricing-cta {
+  flex-direction: row; align-items: center; justify-content: space-between;
+  gap: 18px; flex-wrap: wrap;
+}
+.pricing-cta .stack-tight { flex: 1 1 320px; }
+
 /* Auth ------------------------------------------------------------------- */
 .auth { min-height: 100%; display: grid; place-items: center; padding: 40px 24px; }
 .auth-inner {
@@ -539,6 +547,8 @@ tr.dim td { opacity: 0.5; }
   font-size: 15px; background: transparent;
 }
 .palette-input:focus { box-shadow: none; border-color: var(--border); }
+/* The palette input sits on a borderless surface, so it keeps a real focus ring. */
+.palette-input:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
 .palette-list { list-style: none; margin: 0; padding: 6px; max-height: 320px; overflow-y: auto; }
 .palette-item {
   display: flex; justify-content: space-between; gap: 12px; padding: 9px 12px;

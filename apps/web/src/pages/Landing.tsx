@@ -170,6 +170,9 @@ export function LandingPage() {
               <a className="button primary" href="#/signup">
                 Start with a key
               </a>
+              <a className="button" href="#/pricing">
+                Full price list
+              </a>
               <a className="button ghost" href="/docs" target="_blank" rel="noreferrer">
                 Read the API docs ↗
               </a>
@@ -190,6 +193,7 @@ export function LandingPage() {
           <span className="muted small">Unified LLM Gateway</span>
           <nav aria-label="Footer">
             <a href="#/models">Models</a>
+            <a href="#/pricing">Pricing</a>
             <a href="/docs" target="_blank" rel="noreferrer">
               API reference
             </a>
