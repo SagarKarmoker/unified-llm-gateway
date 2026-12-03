@@ -70,6 +70,7 @@ worktrees.
 
 | Date | Item | Evidence |
 |---|---|---|
+| 2026-12-03 | Auth forms: show/hide password toggle (aria-pressed, eye icon, 12-char hint retained) | CDP check: type=text after toggle |
 | 2026-12-03 | **Round 7** design parity: measured openrouter tokens (cloud canvas, `#7624f4`, 6–12px radii, 14px/450 body, 72px hero), self-hosted Plus Jakarta Sans + Geist Mono, landing/pricing/catalog restyle | CDP screenshots at 1440 + 390 px |
 | 2026-12-03 | **Round 7** console shell: persistent left sidebar (workspace + admin, credit, account), slim contextual header, mobile drawer with backdrop/Escape | screenshots light + dark + mobile |
 | 2026-12-03 | **Round 7** Profile & security (`#/profile`): display name, read-only email, password change with session revocation, active-session list with revoke | Better Auth endpoints verified live |
