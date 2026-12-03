@@ -46,7 +46,13 @@ Captured with the `rea` browser tools at 1440×1000 (home, `/models`, `/chat`). 
 - Console: overview with summary cards + 30-day spend curve, keys, credits/invoices, usage with
   filter and pager; admin keeps a secondary tab row under the header.
 - Models: filter rail with per-provider counts, pill search, list cards with provider initial,
-  alias, route count, context, and price per 1M tokens (from the public catalog endpoint).
+  alias, route count, context, and price per 1M tokens (from the public catalog endpoint); each
+  card opens a **model detail** page with list price, context, margin and ready-to-copy requests.
+- **Playground**: session-authenticated chat billed to the same ledger (no key copy needed), with a
+  model picker, suggestion chips, per-turn cost and a composer that sends on Enter.
+- **Command palette** (⌘K / Ctrl-K): searches workspace pages, admin sections and the model catalog.
+- **Dark mode** toggle (top bar), persisted in `localStorage`, applied before first paint.
+- Admin provider health auto-refreshes every 30 s while the tab is visible.
 - Tables: 11 px uppercase headers, tabular numbers right-aligned, monospace ids/prefixes, empty
   states that name the next action.
 - Auth: split hero + card, matching the reference’s sign-in posture.
@@ -54,6 +60,7 @@ Captured with the `rea` browser tools at 1440×1000 (home, `/models`, `/chat`). 
 ## Deliberately not copied / not built yet
 
 - No provider logos or marketing copy are used; provider marks are colour-hashed initials.
-- No global search / command palette, model detail pages, playground, or dark-mode toggle.
 - No table view for models (list only), no pinned models, no benchmark columns.
+- Playground is non-streaming and single-conversation; no chat history or rooms.
+- Palette searches pages and models, not request logs or docs content.
 - Provider health auto-polling and usage export remain in `docs/design/console-notes.md`.

@@ -87,7 +87,8 @@ Set `TRUSTED_ORIGINS` when the console runs on another origin.
 ## Console
 
 `pnpm dev:web` serves the console at `:5173` (proxying the API): a logged-out landing page, a public
-model catalog at `#/models`, and the signed-in workspace (overview, keys, credits, usage, admin).
+model catalog at `#/models` (with model detail pages), and the signed-in workspace (overview,
+playground, models, keys, credits, usage, admin). ⌘K opens search; the top bar has a theme toggle.
 The design language and the reference notes for it live in `docs/design/reference-notes.md`.
 
 ## TypeScript SDK
@@ -118,7 +119,7 @@ rate limits are admin-editable at `/admin/settings`; per-model pricing is append
 |---|---|---|
 | ops | `GET /healthz`, `GET /readyz`, `GET /metrics` | none (`/metrics` should be network-restricted) |
 | identity | `/api/auth/*` (sign-up, sign-in, get-session, sign-out) | Better Auth |
-| console | `GET /console/me`, `GET/POST /console/keys`, `DELETE /console/keys/:id`, `GET /console/usage` (paged/filtered), `GET /console/usage/daily`, `GET /console/invoices` | session cookie |
+| console | `GET /console/me`, `GET/POST /console/keys`, `DELETE /console/keys/:id`, `GET /console/usage` (paged/filtered), `GET /console/usage/daily`, `GET /console/invoices`, `POST /console/chat/completions` (playground, billed) | session cookie |
 | admin | `GET/PUT /admin/settings`, `POST /admin/registry/reload`, `GET /admin/overview`, provider/model CRUD, `POST /admin/models/:id/routes`, `DELETE /admin/models/:id/routes/:providerId`, `GET /admin/models/:id/pricing`, `POST /admin/pricing`, `GET /admin/users/:id/ledger`, `POST /admin/users/:id/adjustments`, `POST /admin/holds/reap`, `GET /admin/reconciliation` | session cookie + `admin` role |
 | payments | `POST /payments/intents`, `POST /payments/nowpayments/ipn` (raw body, HMAC-SHA512) | session / provider signature |
 | public | `GET /public/models` (catalog with list prices) | none (rate limited by IP) |
