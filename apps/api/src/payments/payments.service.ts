@@ -2,6 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { GatewayError, usdToMicro } from '@gateway/contracts';
 import type { LedgerPort, SqlClient } from '@gateway/ledger';
 import { CREDITABLE_STATUSES, type PaymentProviderPort } from '@gateway/payments';
+import { assertIpnReplayWindow, DEFAULT_IPN_MAX_AGE_SECONDS } from './replay-window';
+
+/** Only the knobs the payment path reads; `SettingsService` satisfies it structurally. */
+export interface PaymentSettingsPort {
+  get(): Promise<{ minTopupMicro: string; ipnMaxAgeSeconds?: number }>;
+}
 
 export interface IpnResult {
   readonly credited: boolean;
@@ -21,7 +27,7 @@ export class PaymentService {
     private readonly db: { pool: SqlClient },
     private readonly ledger: LedgerPort,
     private readonly provider: PaymentProviderPort,
-    private readonly settings?: { get(): Promise<{ minTopupMicro: string }> },
+    private readonly settings?: PaymentSettingsPort,
     private readonly allowLivePayments = false,
   ) {}
 
@@ -87,6 +93,13 @@ export class PaymentService {
     }
 
     const event = this.provider.normalizeEvent(rawBody);
+
+    // TD-31: a valid signature only proves the payload came from the provider, not that it is
+    // fresh. Reject a stale event before the credit path; the unique event id stays the gate for
+    // an exact redelivery (which is legitimate and answers 200 as a duplicate).
+    const maxAgeSeconds =
+      (await this.settings?.get())?.ipnMaxAgeSeconds ?? DEFAULT_IPN_MAX_AGE_SECONDS;
+    assertIpnReplayWindow(event.raw, maxAgeSeconds);
 
     const seen = await this.db.pool.query(`SELECT 1 FROM payment_events WHERE id = $1`, [
       event.eventId,
