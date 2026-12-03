@@ -151,7 +151,10 @@ function PublicShell({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
       >
         Skip to content
       </button>
-      <PublicHeader onSearch={() => setSearchOpen(true)}>
+      <PublicHeader
+        onSearch={() => setSearchOpen(true)}
+        showSearch={route !== 'home'}
+      >
         <ThemeToggle />
       </PublicHeader>
       <main id="main" className="public-main" tabIndex={-1}>

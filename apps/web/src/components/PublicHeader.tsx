@@ -3,29 +3,35 @@ import { Logo } from './Logo';
 
 export function PublicHeader({
   onSearch,
+  showSearch = true,
   children,
 }: {
   onSearch?: () => void;
+  /** The landing page does not need a palette trigger; the catalog and pricing pages do. */
+  showSearch?: boolean;
   children?: ReactNode;
 }) {
+  const withSearch = showSearch && Boolean(onSearch);
+
   return (
-    <header className="topbar public">
+    <header className={withSearch ? 'topbar public' : 'topbar public no-search'}>
       <div className="topbar-inner">
         <a className="brand" href="#/" aria-label="Gateway home">
           <Logo />
           <span className="brand-word">gateway</span>
         </a>
 
-          {onSearch && (
-            <button
-              type="button"
-              className="search-trigger"
-              onClick={onSearch}
-              aria-label="Search pages and models"
-            >
-              <span aria-hidden="true">⌕</span> <span className="search-label">Search</span> <kbd>⌘K</kbd>
-            </button>
-          )}
+        {withSearch && (
+          <button
+            type="button"
+            className="search-trigger"
+            onClick={onSearch}
+            aria-label="Search pages and models"
+          >
+            <span aria-hidden="true">⌕</span> <span className="search-label">Search</span>{' '}
+            <kbd>⌘K</kbd>
+          </button>
+        )}
 
         <nav className="topnav" aria-label="Primary">
           <a href="#/models">Models</a>

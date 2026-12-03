@@ -79,6 +79,8 @@ is drawn in CSS rather than copying their illustration.
 - **Usage CSV export**: exports exactly the filtered rows on screen (RFC 4180 quoting).
 - **Console shell**: persistent left sidebar (workspace/admin groups, available credit, account),
   slim contextual header (page crumb, ⌘K search, docs), and a mobile drawer with backdrop + Escape.
+- Public header: the home route has no palette trigger (the marketing page does not need one), while
+  the catalog and pricing pages keep it; ⌘K still opens the palette anywhere.
 - **Hero 3D scene**: canvas point sphere + orbit rings with real perspective projection, depth-based
   node size/opacity and pointer parallax; the loop pauses off-screen and renders a static frame for
   reduced motion. Math lives in `apps/web/src/lib/scene3d.ts` with unit tests.

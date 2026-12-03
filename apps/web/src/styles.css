@@ -1131,3 +1131,9 @@ tbody tr:hover td { background: var(--surface-2); }
 @media (max-width: 620px) {
   .hero-visual .orbit-chip { display: none; }
 }
+
+/* Landing header: no palette trigger, so the nav reclaims the space. */
+.topbar.public.no-search .topnav { margin-left: auto; }
+@media (max-width: 860px) {
+  .topbar.public.no-search .topnav { margin-left: 0; }
+}

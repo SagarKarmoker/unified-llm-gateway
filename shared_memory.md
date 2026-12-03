@@ -70,6 +70,7 @@ worktrees.
 
 | Date | Item | Evidence |
 |---|---|---|
+| 2026-12-03 | Landing header: palette trigger removed on the home route (catalog/pricing keep it); nav reclaims the space, ⌘K still opens the palette | screenshots desktop/mobile |
 | 2026-12-03 | Landing 3D: canvas lattice (Fibonacci sphere + orbit rings, perspective projection, depth shading, pointer parallax), pauses off-screen/hidden tab, reduced-motion static frame | 7 scene3d tests; CDP frames at 1.4 s / 2.6 s |
 | 2026-12-03 | Landing motion: staggered hero entrance + IntersectionObserver scroll reveal, all disabled under `prefers-reduced-motion` | screenshots light/dark/mobile/reduced-motion |
 | 2026-12-03 | Admin user management: migration `0005` (`disabled`, `disabled_reason`, `disabled_at`), directory + detail APIs, role/access mutations with audit, session revocation, balance adjustment | 460 tests; live disable → 401 |
