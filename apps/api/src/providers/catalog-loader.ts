@@ -91,7 +91,8 @@ export class ProviderCatalogLoader {
         return new MockProvider();
       case 'openai':
       case 'openai-compatible': {
-        const apiKey = row.credentials_env ? this.credentials()[row.credentials_env] : undefined;
+        const env = this.credentials();
+        const apiKey = row.credentials_env ? env[row.credentials_env] : undefined;
         if (!apiKey) {
           this.warn('provider_missing_credentials', { provider: row.id, env: row.credentials_env });
           return null;
@@ -100,6 +101,8 @@ export class ProviderCatalogLoader {
           id: row.id,
           baseUrl: row.base_url ?? 'https://api.openai.com/v1',
           apiKey,
+          // Same env source as credentials, so `TOKEN_CHARS_PER_TOKEN_<ID>` overrides are testable.
+          env,
         });
       }
       default:

@@ -6,6 +6,12 @@ import type {
 } from '@gateway/contracts';
 import type { EmbeddingRequest, EmbeddingsPort, NormalizedEmbedding } from './embeddings';
 import type { LlmProvider, ProviderHealth } from './provider';
+import {
+  estimateEmbeddingInputTokens,
+  estimateMessagesTokens,
+  estimateTokens,
+  type TokenEstimateOptions,
+} from './token-estimate';
 
 const ECHO_PREFIX = 'mock/';
 /** Small enough to eyeball, big enough to keep vectors distinguishable. */
@@ -74,7 +80,7 @@ export class MockProvider implements LlmProvider, EmbeddingsPort {
       provider: this.id,
       embeddings: request.input.map((text) => embeddingFor(text)),
       usage: {
-        promptTokens: request.input.reduce((total, text) => total + this.countTokens(text), 0),
+        promptTokens: estimateEmbeddingInputTokens(request.input, this.estimateOptions),
       },
     };
   }
@@ -87,25 +93,28 @@ export class MockProvider implements LlmProvider, EmbeddingsPort {
     return BigInt(usage.promptTokens + usage.completionTokens) * this.pricePerTokenMicro;
   }
 
+  private get estimateOptions(): TokenEstimateOptions {
+    return { providerId: this.id };
+  }
+
   private reply(request: ChatCompletionRequest): string {
     const last = request.messages[request.messages.length - 1];
     return `mock response to: ${last?.content ?? ''}`;
   }
 
   private usage(request: ChatCompletionRequest, content: string): TokenUsage {
-    const promptTokens = request.messages.reduce(
-      (total, message) => total + this.countTokens(message.content),
-      0,
-    );
-    return { promptTokens, completionTokens: this.countTokens(content) };
+    return {
+      promptTokens: estimateMessagesTokens(request.messages, this.estimateOptions),
+      completionTokens: this.countTokens(content),
+    };
   }
 
   private countTokens(text: string): number {
-    return Math.max(1, Math.ceil(text.trim().length / 4));
+    return estimateTokens(text, this.estimateOptions);
   }
 
   private idFor(request: ChatCompletionRequest): string {
-    return `mockcmpl_${this.countTokens(JSON.stringify(request.messages))}`;
+    return `mockcmpl_${estimateTokens(JSON.stringify(request.messages), this.estimateOptions)}`;
   }
 }
 
