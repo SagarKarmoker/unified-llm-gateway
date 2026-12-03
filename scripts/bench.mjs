@@ -223,7 +223,9 @@ function postChat({ target, agent, key, body, timeoutMs }) {
         response.on('data', (chunk) => {
           bytes += chunk.length;
         });
-        response.on('end', () => finish(response.statusCode ?? 0, bytes === 0 ? 'empty body' : undefined));
+        response.on('end', () =>
+          finish(response.statusCode ?? 0, bytes === 0 ? 'empty body' : undefined),
+        );
         response.on('error', (error) => finish(0, error.message));
       },
     );
@@ -237,7 +239,10 @@ function postChat({ target, agent, key, body, timeoutMs }) {
 }
 
 async function runPhase({ options, target, count, durationMs, label, onProgress }) {
-  const agent = new (transportFor(target).Agent)({ keepAlive: true, maxSockets: options.concurrency });
+  const agent = new (transportFor(target).Agent)({
+    keepAlive: true,
+    maxSockets: options.concurrency,
+  });
   const body = JSON.stringify({
     model: options.model,
     messages: [{ role: 'user', content: options.prompt }],
@@ -260,7 +265,13 @@ async function runPhase({ options, target, count, durationMs, label, onProgress 
 
   const worker = async () => {
     while (takeTurn()) {
-      const outcome = await postChat({ target, agent, key: options.key, body, timeoutMs: options.timeoutMs });
+      const outcome = await postChat({
+        target,
+        agent,
+        key: options.key,
+        body,
+        timeoutMs: options.timeoutMs,
+      });
       completed += 1;
       statuses.set(outcome.status, (statuses.get(outcome.status) ?? 0) + 1);
       if (outcome.ok) latencies.push(outcome.ms);
@@ -341,7 +352,9 @@ export function formatHumanReport(report, options) {
     } · warmup ${report.warmupRequests}`,
   );
   lines.push('');
-  lines.push(`  ${pad('requests')}${report.requests} (${report.succeeded} ok, ${report.failed} failed)`);
+  lines.push(
+    `  ${pad('requests')}${report.requests} (${report.succeeded} ok, ${report.failed} failed)`,
+  );
   lines.push(`  ${pad('error rate')}${report.errorRate}% (allowed ${report.maxErrorRate}%)`);
   lines.push(`  ${pad('throughput')}${report.rps} req/s over ${report.wallMs} ms`);
   lines.push('');
@@ -351,7 +364,9 @@ export function formatHumanReport(report, options) {
   if (report.failures.length > 0) {
     lines.push('');
     for (const failure of report.failures) {
-      lines.push(`  failure ${failure.status || 'network'}${failure.error ? ` ${failure.error}` : ''}`);
+      lines.push(
+        `  failure ${failure.status || 'network'}${failure.error ? ` ${failure.error}` : ''}`,
+      );
     }
   }
   lines.push('');
@@ -359,7 +374,8 @@ export function formatHumanReport(report, options) {
   lines.push(`  budget        p97.5 ≤ ${options.maxP97} ms`);
   lines.push(`  measured      p97.5 ${report.latencyMs.p97_5} ms`);
   lines.push(
-    `  verdict       ${report.budget.pass ? 'PASS' : 'FAIL'} (${report.budget.headroomMs} ms headroom)`,
+    `  verdict       ${report.budget.pass ? 'PASS' : 'FAIL'} ` +
+      `(${report.budget.headroomMs} ms headroom)`,
   );
   if (!report.budget.pass && report.latencyMs.count > 0) {
     lines.push('  note          a dev laptop swings ±40% (TD-42); re-run on a quiet host/VM');
