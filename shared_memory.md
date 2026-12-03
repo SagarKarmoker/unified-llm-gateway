@@ -238,7 +238,7 @@ integrator.
 
 ## 6. Backlog
 
-### Sprint 3 (in progress)
+### Sprint 3 (complete)
 | ID | Item | Status | Evidence / blocker |
 |---|---|---|---|
 | S3-1 | NowPayments invoice + IPN (signature verify, replay-proof) | `done (pending a real paid IPN)` | live invoice `5994534438` created on production; public IPN via Cloudflare tunnel returns 401/400/review correctly with the real secret |
@@ -251,11 +251,14 @@ integrator.
 | ID | Item | Status |
 |---|---|---|
 | S5-1 | Console polish: model browser, provider health, charts, invoices, paging, a11y | `done` (remaining extras in `docs/design/console-notes.md` §5) |
-| S5-2 | Second live provider with real pricing rules + tokenizer differences | `todo` |
-| S5-3 | Embeddings endpoint | `todo` |
-| S5-4 | Load in CI (`integration` job) done; ≤80 ms overhead NFR still open (TD-36) | `partial` |
-| S5-5 | Named Cloudflare tunnel + DNS, TLS reverse proxy, VM go-live checklist | `blocked` (domain) |
+| S5-2 | Second live provider with real pricing rules + tokenizer differences | `todo` (needs provider credentials) |
+| ~~S5-3~~ | Embeddings endpoint | `done` |
+| S5-4 | ≤80 ms overhead NFR (TD-36/TD-42) | `partial` (load runs in CI; needs a quiet host) |
+| S5-5 | Named Cloudflare tunnel + DNS, TLS reverse proxy, VM go-live | `blocked` (domain) |
 | S5-6 | One real paid IPN validation (production invoice `5994534438`) | `blocked` (payment) |
+| S5-8 | Playground streaming + chat history/rooms | `todo` |
+| S5-9 | Models table view, benchmarks, pinned models | `todo` |
+| S5-10 | Distributed tracing (spans) before launch hardening | `todo` |
 | ~~S5-7~~ | SDK types generated from the contract | `done` |
 
 ### Later / not v1
@@ -332,22 +335,16 @@ Cards/Stripe, postpaid credit lines, orgs/teams, BYOK, fine-tuning, batch API, o
 | AD-14 | Routing is built from `providers` + `models` + `model_routes` at boot/reload | admin edits must change routing | ADR-0010 |
 | AD-15 | Console is a Vite/React SPA served same-origin | cookie auth without CORS, no second server | ADR-0011 |
 
-### 7.2 Open decisions
-| # | Decision | Blocks | Owner |
-|---|---|---|---|
-| D1 | Operating jurisdiction | public launch | Owner |
-| D2 | Tax treatment of top-ups | public launch | Owner |
-| D3 | Refund policy text | S3-1 launch gate | Owner |
-| D11 | NowPayments sandbox API key + IPN secret | S3-1 implementation (external credential) | Owner |
-| D5 | Trial credits: none or fixed | abuse posture, S2-D defaults | Owner |
-| D6 | Rate limit numbers (per key/IP) | S2-D final values | Tech Lead |
-| D8 | KYC stance for large top-ups | S3-1 | Owner |
-| D9 | Hosting target | TD-2 build, deployment | Tech Lead |
-| D10 | Pricing model: default margin vs. per-model | S2-A settle calculation defaults | Owner |
+### 7.2 Decisions
 
-**Rule:** a decision blocking a lane is resolved before the lane starts; a decision blocking launch
-is recorded with the gate it blocks. Nothing is currently blocked — defaults (10% margin, no trial
-credits) are used and flagged.
+Closed (`docs/03-inception.md`): **D1** all countries · **D2** no tax handling · **D3** no refunds
+(all top-ups final) · **D4** metadata-only retention · **D5** no trial credits · **D6** admin-editable
+limits (defaults: 20 burst / 120 rpm per key, 120 / 600 per IP) · **D7** 2 live + 1 mock provider ·
+**D8** no KYC · **D9** single 4 GB VM · **D10** admin-editable margin (default 10%) · **D11**
+production NowPayments credentials supplied · **D12** Cloudflare tunnel for IPN ingress.
+
+No engineering decision blocks the next lane. Only **owner actions** remain: pay the test invoice
+(`5994534438`), point a domain at a named tunnel, and ratify the default limit/margin numbers.
 
 ---
 
