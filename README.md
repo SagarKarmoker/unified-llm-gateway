@@ -94,7 +94,10 @@ local chat history, models with a sortable table view, keys, credits, usage with
 profile & security (display name, password, active sessions) and the admin surfaces (users,
 settings, providers, catalog, reconciliation). ⌘K opens search;
 the theme toggle lives in the sidebar (public header when signed out).
-The design language and the reference notes for it live in `docs/design/reference-notes.md`.
+The landing hero renders a dependency-free 3D lattice on canvas (perspective projection, mouse
+parallax, orbit rings) with entrance and scroll-reveal motion; it pauses off-screen, in hidden tabs,
+and falls back to a static frame under `prefers-reduced-motion`. The design language and reference
+notes live in `docs/design/reference-notes.md`.
 
 ## TypeScript SDK
 

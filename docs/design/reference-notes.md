@@ -79,6 +79,11 @@ is drawn in CSS rather than copying their illustration.
 - **Usage CSV export**: exports exactly the filtered rows on screen (RFC 4180 quoting).
 - **Console shell**: persistent left sidebar (workspace/admin groups, available credit, account),
   slim contextual header (page crumb, ⌘K search, docs), and a mobile drawer with backdrop + Escape.
+- **Hero 3D scene**: canvas point sphere + orbit rings with real perspective projection, depth-based
+  node size/opacity and pointer parallax; the loop pauses off-screen and renders a static frame for
+  reduced motion. Math lives in `apps/web/src/lib/scene3d.ts` with unit tests.
+- Motion: staggered hero entrance, first-viewport scroll reveal (`data-reveal`), quiet 120–900 ms
+  easings; all motion is disabled under `prefers-reduced-motion`.
 - **Admin · Users** (`#/admin/users`): searchable directory (role, status, balance, requests, keys,
   last seen), and an account panel with role changes, disable/enable with an audit reason, forced
   session revocation, credit adjustment, recent usage and ledger entries.

@@ -1,4 +1,6 @@
+import { HeroScene } from '../components/HeroScene';
 import { useApi } from '../hooks/useApi';
+import { useScrollReveal } from '../hooks/useScrollReveal';
 import type { PublicModel } from '../types';
 
 const FEATURES = [
@@ -30,6 +32,7 @@ export function LandingPage() {
   const models = useApi<{ data: PublicModel[] }>('/public/models');
   const preview = (models.data?.data ?? []).slice(0, 6);
   const providers = [...new Set(preview.map((model) => model.provider.name))];
+  useScrollReveal();
 
   return (
     <div className="landing">
@@ -70,13 +73,7 @@ export function LandingPage() {
         </div>
 
         <div className="hero-visual" aria-hidden="true">
-          <div className="orbit orbit-1" />
-          <div className="orbit orbit-2" />
-          <div className="orbit orbit-3" />
-          <div className="orbit-core">
-            <span className="orbit-core-dot" />
-            <span className="orbit-core-label">/v1</span>
-          </div>
+          <HeroScene />
           <span className="orbit-chip chip-1">chat</span>
           <span className="orbit-chip chip-2">stream</span>
           <span className="orbit-chip chip-3">embed</span>
@@ -97,7 +94,7 @@ export function LandingPage() {
         </div>
       </section>
 
-      <section className="feature-band" aria-label="Why this gateway">
+      <section className="feature-band" aria-label="Why this gateway" data-reveal>
         {FEATURES.map((feature) => (
           <article className="feature" key={feature.title}>
             <h3>{feature.title}</h3>
@@ -106,7 +103,7 @@ export function LandingPage() {
         ))}
       </section>
 
-      <section className="section" id="how">
+      <section className="section" id="how" data-reveal>
         <div className="section-head">
           <span className="eyebrow">How it works</span>
           <h2>From zero to a billed request in three steps</h2>
@@ -122,7 +119,7 @@ export function LandingPage() {
         </div>
       </section>
 
-      <section className="section" id="models-preview">
+      <section className="section" id="models-preview" data-reveal>
         <div className="section-head row">
           <div>
             <span className="eyebrow">Catalog</span>

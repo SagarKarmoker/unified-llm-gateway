@@ -70,6 +70,8 @@ worktrees.
 
 | Date | Item | Evidence |
 |---|---|---|
+| 2026-12-03 | Landing 3D: canvas lattice (Fibonacci sphere + orbit rings, perspective projection, depth shading, pointer parallax), pauses off-screen/hidden tab, reduced-motion static frame | 7 scene3d tests; CDP frames at 1.4 s / 2.6 s |
+| 2026-12-03 | Landing motion: staggered hero entrance + IntersectionObserver scroll reveal, all disabled under `prefers-reduced-motion` | screenshots light/dark/mobile/reduced-motion |
 | 2026-12-03 | Admin user management: migration `0005` (`disabled`, `disabled_reason`, `disabled_at`), directory + detail APIs, role/access mutations with audit, session revocation, balance adjustment | 460 tests; live disable → 401 |
 | 2026-12-03 | Access enforcement: `disabled` in the session payload, session guard rejection, API-key join + per-user cache eviction, last-admin/self-protection rules | unit + DB tests |
 | 2026-12-03 | Console Admin · Users page: searchable directory, account panel, disable/enable, promote/demote, revoke sessions, credit adjustment, usage + ledger | CDP screenshots |
@@ -137,7 +139,7 @@ worktrees.
 | 2026-12-02 | **S2-D** `@gateway/ratelimit` Redis token bucket (Lua, fail-open), `RateLimitGuard` on chat+models with headers | 6 tests; smoke burst rejects |
 | 2026-12-02 | **S2-A** `/v1/chat/completions`: estimate → hold → provider → settle → usage + audit, replay guard, charge capped at hold | 5 gateway tests + smoke charges 12.5 USD balance |
 
-Verification totals: **460 tests / 63 files**, coverage 93.2% stmts / 87.5% branches / 85.5% functions;
+Verification totals: **467 tests / 64 files**, coverage 93.2% stmts / 87.5% branches / 85.5% functions;
 34 contract paths; landing, catalog, pricing, table view, detail, playground (streaming + history),
 palette, admin settings and dark mode verified by screenshots; latency harness exercised against the
 mock provider; IPN replay window and rate-limit headers verified live; worker run verified; coverage
@@ -392,7 +394,7 @@ No engineering decision blocks the next lane. Only **owner actions** remain: pay
 | Command | Result | Date |
 |---|---|---|
 | `pnpm typecheck` | 6/6 projects clean (config, contracts, db, auth, ledger, providers, api) | 2026-12-02 |
-| `pnpm test:coverage` | 460 passed / 460, 63 files; **93.2% stmts / 87.5% branches**, gate 85/80/80/85 | 2026-12-03 |
+| `pnpm test:coverage` | 467 passed / 467, 64 files; **93.2% stmts / 87.5% branches**, gate 85/80/80/85 | 2026-12-03 |
 | `pnpm bench` | mock path p97.5 13.6 ms at c=4 on the dev host; 429s excluded and reported; gate fails above `--max-p97` | 2026-12-03 |
 | rate-limit headers | live `/v1` response: `RateLimit-Limit: 120`, `Remaining: 119`, `Reset: 1`, `X-RateLimit-Burst-Limit: 20` | 2026-12-03 |
 | IPN replay window | signed event 2,791,501 s old → `400 invalid_request` with `ageSeconds`/`maxAgeSeconds` | 2026-12-03 |
@@ -407,7 +409,7 @@ No engineering decision blocks the next lane. Only **owner actions** remain: pay
 | `pnpm sdk:generate` | deterministic types from the contract (29 paths) + CI drift gate | 2026-12-02 |
 | `docker compose build && up` | 381 MB image, api healthy, migrations, readyz `databaseReachable: true` | 2026-12-02 |
 | `readyz` | `databaseReachable: true`, `redisReachable: true`, providers 1 | 2026-12-02 |
-| `pnpm build` | `apps/web` tsc + vite build clean (324 kB JS / 96 kB gzip + self-hosted fonts) | 2026-12-03 |
+| `pnpm build` | `apps/web` tsc + vite build clean (340 kB JS / 101 kB gzip + self-hosted fonts) | 2026-12-03 |
 | profile endpoints | `/api/auth/list-sessions` 200, update-user 200, revoke-other-sessions 200 with session cookie | 2026-12-03 |
 | admin user access | disable → `/console/me` 401 "disabled by an administrator"; API key 402→401; re-enable restores; audit row written | 2026-12-03 |
 | `pnpm load:smoke` | 20 conns / 10 s: **321 rps, p50 52 ms, p97.5 152 ms**, 0 non-2xx (after key cache + round-trip cuts) | 2026-12-02 |
