@@ -128,6 +128,12 @@ What we adopted (our values in brackets):
   text clip) — our wordmark, not theirs.
 - Legal row with a status affordance on the left and a mark on the right.
 
+Alignment rule for the whole public shell: one container metric (`--shell-max: 1240px` with
+`--shell-pad: 24px`) is shared by the header, the landing sections, the benefit strip, the footer
+content and the wordmark, so every band starts and ends on the same edge (measured: 124–1316 px at a
+1440 px viewport, 24–366 px at 390 px). Full-bleed bands (aurora, grid, footer block, benefit-strip
+hairlines) span the viewport; their *content* still lands on the shell grid.
+
 What we deliberately did **not** copy:
 
 - The newsletter capture form. We have no email channel, so a subscribe field would be a dead

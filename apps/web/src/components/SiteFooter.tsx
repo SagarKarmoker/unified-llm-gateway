@@ -50,7 +50,9 @@ const COLUMNS = [
   },
 ] as const;
 
-const SNIPPET = 'curl $GATEWAY_URL/v1/chat/completions -H "Authorization: Bearer $GATEWAY_KEY"';
+/** Shown in the row: short enough to read at 420 px. Copied: the whole request, auth header included. */
+const COMMAND = 'curl $GATEWAY_URL/v1/chat/completions';
+const SNIPPET = `${COMMAND} -H "Authorization: Bearer $GATEWAY_KEY" -H "content-type: application/json"`;
 
 const ICONS = {
   plug: <path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-6 6 6 6 0 0 1-6-6V8ZM12 17v4" />,
@@ -102,15 +104,17 @@ export function SiteFooter() {
   return (
     <footer className="site-footer">
       <div className="benefit-strip">
-        {BENEFITS.map((benefit) => (
-          <div className="benefit" key={benefit.label}>
-            <span className="benefit-icon">
-              <BenefitIcon name={benefit.icon} />
-            </span>
-            <span className="benefit-label">{benefit.label}</span>
-            <span className="benefit-sub">{benefit.sub}</span>
-          </div>
-        ))}
+        <div className="benefit-strip-inner">
+          {BENEFITS.map((benefit) => (
+            <div className="benefit" key={benefit.label}>
+              <span className="benefit-icon">
+                <BenefitIcon name={benefit.icon} />
+              </span>
+              <span className="benefit-label">{benefit.label}</span>
+              <span className="benefit-sub">{benefit.sub}</span>
+            </div>
+          ))}
+        </div>
       </div>
 
       <div className="site-footer-block">
@@ -118,9 +122,14 @@ export function SiteFooter() {
           <div className="footer-pitch">
             <h2>Start in one request.</h2>
             <div className="footer-command">
-              <code>{SNIPPET}</code>
-              <button type="button" onClick={copy} aria-label="Copy the chat request">
-                {copied ? 'copied' : '→'}
+              <code>{COMMAND}</code>
+              <button
+                type="button"
+                onClick={copy}
+                data-copied={copied}
+                aria-label="Copy the chat request with its auth header"
+              >
+                {copied ? '✓ copied' : 'copy'}
               </button>
             </div>
             <p className="footer-fineprint">
