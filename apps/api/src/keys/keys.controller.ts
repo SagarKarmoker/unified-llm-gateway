@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Post, Req, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { ApiKeyService } from '@gateway/auth';
 import { GatewayError } from '@gateway/contracts';
 import { IsString, MaxLength, MinLength } from 'class-validator';
@@ -16,7 +16,7 @@ class CreateKeyDto {
 }
 
 @ApiTags('console')
-@ApiBearerAuth()
+@ApiCookieAuth('cookie')
 @UseGuards(SessionGuard)
 @Controller('console')
 export class KeysController {

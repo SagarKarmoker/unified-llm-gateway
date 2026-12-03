@@ -66,7 +66,7 @@
         ],
         "security": [
           {
-            "bearer": []
+            "cookie": []
           }
         ]
       }
@@ -86,7 +86,7 @@
         ],
         "security": [
           {
-            "bearer": []
+            "cookie": []
           }
         ]
       },
@@ -114,7 +114,7 @@
         ],
         "security": [
           {
-            "bearer": []
+            "cookie": []
           }
         ]
       }
@@ -143,7 +143,7 @@
         ],
         "security": [
           {
-            "bearer": []
+            "cookie": []
           }
         ]
       }
@@ -191,7 +191,7 @@
         ],
         "security": [
           {
-            "bearer": []
+            "cookie": []
           }
         ]
       }
@@ -221,7 +221,7 @@
         ],
         "security": [
           {
-            "bearer": []
+            "cookie": []
           }
         ]
       }
@@ -241,7 +241,7 @@
         ],
         "security": [
           {
-            "bearer": []
+            "cookie": []
           }
         ]
       }
@@ -417,7 +417,7 @@
         ],
         "security": [
           {
-            "bearer": []
+            "cookie": []
           }
         ]
       }
@@ -437,7 +437,7 @@
         ],
         "security": [
           {
-            "bearer": []
+            "cookie": []
           }
         ]
       }
@@ -457,7 +457,7 @@
         ],
         "security": [
           {
-            "bearer": []
+            "cookie": []
           }
         ]
       },
@@ -485,7 +485,7 @@
         ],
         "security": [
           {
-            "bearer": []
+            "cookie": []
           }
         ]
       }
@@ -505,7 +505,7 @@
         ],
         "security": [
           {
-            "bearer": []
+            "cookie": []
           }
         ]
       }
@@ -544,7 +544,7 @@
         ],
         "security": [
           {
-            "bearer": []
+            "cookie": []
           }
         ]
       }
@@ -564,7 +564,7 @@
         ],
         "security": [
           {
-            "bearer": []
+            "cookie": []
           }
         ]
       },
@@ -592,7 +592,7 @@
         ],
         "security": [
           {
-            "bearer": []
+            "cookie": []
           }
         ]
       }
@@ -631,7 +631,7 @@
         ],
         "security": [
           {
-            "bearer": []
+            "cookie": []
           }
         ]
       }
@@ -668,7 +668,7 @@
         ],
         "security": [
           {
-            "bearer": []
+            "cookie": []
           }
         ]
       }
@@ -707,7 +707,7 @@
         ],
         "security": [
           {
-            "bearer": []
+            "cookie": []
           }
         ]
       }
@@ -736,7 +736,7 @@
         ],
         "security": [
           {
-            "bearer": []
+            "cookie": []
           }
         ]
       }
@@ -766,7 +766,7 @@
         ],
         "security": [
           {
-            "bearer": []
+            "cookie": []
           }
         ]
       }
@@ -796,7 +796,7 @@
         ],
         "security": [
           {
-            "bearer": []
+            "cookie": []
           }
         ]
       }
@@ -816,7 +816,7 @@
         ],
         "security": [
           {
-            "bearer": []
+            "cookie": []
           }
         ]
       }
@@ -836,7 +836,7 @@
         ],
         "security": [
           {
-            "bearer": []
+            "cookie": []
           }
         ]
       },
@@ -864,7 +864,28 @@
         ],
         "security": [
           {
-            "bearer": []
+            "cookie": []
+          }
+        ]
+      }
+    },
+    "/admin/contract": {
+      "get": {
+        "operationId": "AdminController_contract",
+        "summary": "Complete OpenAPI document",
+        "description": "The unfiltered contract, including operator and infrastructure paths. `/docs` and `/openapi.json` serve the customer-facing subset only.",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "admin"
+        ],
+        "security": [
+          {
+            "cookie": []
           }
         ]
       }
@@ -884,7 +905,7 @@
         ],
         "security": [
           {
-            "bearer": []
+            "cookie": []
           }
         ]
       }
@@ -904,7 +925,7 @@
         ],
         "security": [
           {
-            "bearer": []
+            "cookie": []
           }
         ]
       }
@@ -953,7 +974,7 @@
         ],
         "security": [
           {
-            "bearer": []
+            "cookie": []
           }
         ]
       }
@@ -982,7 +1003,7 @@
         ],
         "security": [
           {
-            "bearer": []
+            "cookie": []
           }
         ]
       },
@@ -1019,7 +1040,7 @@
         ],
         "security": [
           {
-            "bearer": []
+            "cookie": []
           }
         ]
       }
@@ -1048,7 +1069,7 @@
         ],
         "security": [
           {
-            "bearer": []
+            "cookie": []
           }
         ]
       }
@@ -1077,7 +1098,7 @@
         ],
         "security": [
           {
-            "bearer": []
+            "cookie": []
           }
         ]
       }
@@ -1116,7 +1137,7 @@
         ],
         "security": [
           {
-            "bearer": []
+            "cookie": []
           }
         ]
       }
@@ -1146,7 +1167,7 @@
         ],
         "security": [
           {
-            "bearer": []
+            "cookie": []
           }
         ]
       }
@@ -1177,25 +1198,68 @@
     }
   },
   "info": {
-    "title": "Unified LLM Gateway",
-    "description": "OpenAI-compatible LLM routing and prepaid credit billing",
-    "version": "0.1.0",
-    "contact": {}
+    "title": "Unified LLM Gateway API",
+    "description": "One OpenAI-compatible surface in front of a DB-driven provider catalog, with prepaid\nper-token billing and an append-only credit ledger.\n\n**Auth planes** — `/v1/*` takes a bearer API key (`sk_ullm_…`) with scopes; `/console/*`,\n`/admin/*` and `/payments/intents` take the Better Auth session cookie; `/public/*` is open.\n\n**Errors** — every failure returns a stable `error.code` (branch on that, never on the\nmessage) plus `x-request-id` for support.\n\n**Money** — integer micro-USD, 1 USD = 1,000,000. Prepaid only; no refunds.\n\nThis document is the customer-facing subset. Operators and infrastructure paths are\nomitted; admins can fetch the complete contract from `GET /admin/contract`.",
+    "version": "1.0.0",
+    "contact": {
+      "name": "Platform Owner",
+      "url": "",
+      "email": "support@example.com"
+    },
+    "license": {
+      "name": "Proprietary",
+      "url": ""
+    }
   },
-  "tags": [],
-  "servers": [],
+  "tags": [
+    {
+      "name": "chat",
+      "description": "OpenAI-compatible chat completions (bearer key, `chat` scope)"
+    },
+    {
+      "name": "embeddings",
+      "description": "Embeddings, billed per prompt token (bearer key)"
+    },
+    {
+      "name": "models",
+      "description": "Model discovery for the calling key (bearer key)"
+    },
+    {
+      "name": "credits",
+      "description": "Prepaid balance for the calling key (bearer key)"
+    },
+    {
+      "name": "console",
+      "description": "Signed-in workspace endpoints (session cookie)"
+    },
+    {
+      "name": "payments",
+      "description": "Crypto top-ups via NowPayments"
+    },
+    {
+      "name": "public",
+      "description": "Unauthenticated read-only catalog"
+    }
+  ],
+  "servers": [
+    {
+      "url": "http://localhost:3000",
+      "description": "Local development"
+    }
+  ],
   "components": {
     "securitySchemes": {
       "bearer": {
         "scheme": "bearer",
         "bearerFormat": "JWT",
         "type": "http",
-        "description": "Gateway API key"
+        "description": "Gateway API key, e.g. sk_ullm_…"
       },
       "cookie": {
         "type": "apiKey",
         "in": "cookie",
-        "name": "better-auth.session_token"
+        "name": "better-auth.session_token",
+        "description": "Console session cookie (never accepted on /v1/*)"
       }
     },
     "schemas": {

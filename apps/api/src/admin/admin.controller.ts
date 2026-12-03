@@ -13,7 +13,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AdminGuard, type AdminContext } from './admin.guard';
 import {
   AdjustmentDto,
@@ -37,6 +37,7 @@ import { SettingsService } from './settings.service';
 import type { LlmProvider } from '@gateway/providers';
 import { ProviderRegistryHolder } from '../providers/catalog-loader';
 import { PROVIDER_REGISTRY } from '../tokens';
+import { getFullOpenApiDocument } from '../swagger';
 
 /** One slow provider must not hang the admin page, so probes are capped. */
 export const HEALTH_TIMEOUT_MS = 500;
@@ -61,7 +62,7 @@ interface HealthSnapshot {
  * cannot be used to hammer the money path. Limits are admin-editable (`rateLimitAdmin*`).
  */
 @ApiTags('admin')
-@ApiBearerAuth()
+@ApiCookieAuth('cookie')
 @UseGuards(AdminGuard, RateLimitGuard)
 @RateLimitBucket('admin')
 @Controller('admin')
@@ -216,6 +217,16 @@ export class AdminController {
   @ApiOperation({ summary: 'Update platform settings; takes effect without a restart' })
   updateSettings(@Req() request: AdminContext, @Body() body: SettingsPatchDto) {
     return this.settings.update(body, request.user.id);
+  }
+
+  @Get('contract')
+  @ApiOperation({
+    summary: 'Complete OpenAPI document',
+    description:
+      'The unfiltered contract, including operator and infrastructure paths. `/docs` and `/openapi.json` serve the customer-facing subset only.',
+  })
+  contract() {
+    return getFullOpenApiDocument();
   }
 
   @Get('reconciliation')

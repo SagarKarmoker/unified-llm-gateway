@@ -1,5 +1,5 @@
 import { Body, Controller, Headers, HttpCode, Inject, Post, Req, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { IsString, Matches } from 'class-validator';
 import type { Request } from 'express';
 import { SessionGuard, type SessionContext } from '../auth/session.guard';
@@ -22,7 +22,7 @@ export class PaymentsController {
     @Inject(PAYMENT_PROVIDER) private readonly provider: PaymentProviderPort,
   ) {}
 
-  @ApiBearerAuth()
+  @ApiCookieAuth('cookie')
   @UseGuards(SessionGuard)
   @Post('intents')
   @ApiOperation({ summary: 'Create a crypto top-up invoice for the current user' })

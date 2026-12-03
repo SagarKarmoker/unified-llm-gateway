@@ -3,7 +3,7 @@
 **Phase:** P6 Operate · **Audience:** Platform Owner / administrators · **Owner:** Platform Owner
 **Status:** v1.0 · **Applies to:** gateway v1.0
 
-- [← Prev](./14-user-guide.md) · [Index](./index.md) · [Next →](./appendix-a-templates.md)
+- [← Prev](./14-user-guide.md) · [Index](./index.md) · [Next →](./16-api-reference.md)
 
 This is the operator manual: how to price the catalog, manage providers and users, keep the money
 path healthy, and what to do when something breaks. End users should read
@@ -263,4 +263,4 @@ Always capture the `request_id` before changing anything, and record the inciden
 - [13 — Roadmap](./13-roadmap.md) — what is next
 - `docs/operations/` — runbooks, tech debt, RAID
 
-[← Prev](./14-user-guide.md) · [Index](./index.md) · [Next →](./appendix-a-templates.md)
+[← Prev](./14-user-guide.md) · [Index](./index.md) · [Next →](./16-api-reference.md)

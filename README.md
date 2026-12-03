@@ -20,6 +20,7 @@ owner actions (live paid IPN, named tunnel/DNS, quiet-VM bench) — see
 | You want to… | Read |
 |---|---|
 | Use the product (sign up, keys, top up, call the API, console) | [`docs/14-user-guide.md`](./docs/14-user-guide.md) |
+| Integrate with the API (endpoints, errors, limits, SDK) | [`docs/16-api-reference.md`](./docs/16-api-reference.md) · live Swagger at `/docs` · in-app at `#/docs` |
 | Operate the platform (catalog, pricing, users, payments, incidents) | [`docs/15-admin-guide.md`](./docs/15-admin-guide.md) |
 | Understand the process, gates and phase documents | [`docs/index.md`](./docs/index.md) |
 | See live status, lanes and verification state | [`shared_memory.md`](./shared_memory.md) |

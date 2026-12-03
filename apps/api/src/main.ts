@@ -2,7 +2,7 @@ import './load-env';
 import 'reflect-metadata';
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { SwaggerModule } from '@nestjs/swagger';
 import { auth } from '@gateway/auth';
 import { loadEnv } from '@gateway/config';
 import { createLogger } from '@gateway/observability';
@@ -12,6 +12,11 @@ import { toNodeHandler } from 'better-auth/node';
 import express from 'express';
 import type { RequestHandler } from 'express';
 import { AppModule } from './app.module';
+import {
+  buildSwaggerConfig,
+  filterPublicDocument,
+  setFullOpenApiDocument,
+} from './swagger';
 import { SettingsService } from './admin/settings.service';
 import { GatewayExceptionFilter } from './common/gateway-exception.filter';
 import { httpObservability } from './observability/http-observability';
@@ -80,15 +85,14 @@ async function bootstrap(): Promise<void> {
   app.enableCors({ origin: env.TRUSTED_ORIGINS.split(','), credentials: true });
   app.enableShutdownHooks();
 
-  const swaggerConfig = new DocumentBuilder()
-    .setTitle('Unified LLM Gateway')
-    .setDescription('OpenAI-compatible LLM routing and prepaid credit billing')
-    .setVersion('0.1.0')
-    .addBearerAuth({ type: 'http', scheme: 'bearer', description: 'Gateway API key' })
-    .addCookieAuth('better-auth.session_token')
-    .build();
-  SwaggerModule.setup('docs', app, SwaggerModule.createDocument(app, swaggerConfig), {
+  // One generated document; the public subset is what `/docs` and `/openapi.json` serve so that an
+  // unauthenticated reader never sees operator or infrastructure endpoints. The full document is
+  // available to admins at `/admin/contract` and is committed to git for developers.
+  const fullDocument = SwaggerModule.createDocument(app, buildSwaggerConfig());
+  setFullOpenApiDocument(fullDocument);
+  SwaggerModule.setup('docs', app, filterPublicDocument(fullDocument), {
     jsonDocumentUrl: 'openapi.json',
+    swaggerOptions: { persistAuthorization: true, docExpansion: 'list', filter: true },
   });
 
   const closeRedis = () => {

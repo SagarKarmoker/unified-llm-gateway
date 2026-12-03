@@ -1,5 +1,5 @@
 import { Controller, Get, Inject, Query, Req, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { ApiCookieAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { microToUsd } from '@gateway/contracts';
 import type { SqlClient } from '@gateway/ledger';
 import { SessionGuard, type SessionContext } from '../auth/session.guard';
@@ -7,7 +7,7 @@ import { DB_CLIENT } from '../tokens';
 import { DAILY_DEFAULT_DAYS, DAILY_MAX_DAYS, clampInt, parsePaging, toMicro, zeroFillDays } from './query';
 
 @ApiTags('console')
-@ApiBearerAuth()
+@ApiCookieAuth('cookie')
 @UseGuards(SessionGuard)
 @Controller('console')
 export class ConsoleUsageController {

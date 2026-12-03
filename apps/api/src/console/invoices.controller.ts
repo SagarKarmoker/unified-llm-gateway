@@ -1,5 +1,5 @@
 import { Controller, Get, Inject, Req, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { microToUsd } from '@gateway/contracts';
 import type { SqlClient } from '@gateway/ledger';
 import { SessionGuard, type SessionContext } from '../auth/session.guard';
@@ -15,7 +15,7 @@ export const INVOICE_LIST_LIMIT = 50;
  * browser.
  */
 @ApiTags('console')
-@ApiBearerAuth()
+@ApiCookieAuth('cookie')
 @UseGuards(SessionGuard)
 @Controller('console')
 export class ConsoleInvoicesController {

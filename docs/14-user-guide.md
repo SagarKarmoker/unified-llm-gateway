@@ -377,6 +377,7 @@ When you contact support, include: `request_id`, alias, timestamp with timezone,
 ## 10. Where to go next
 
 - [15 — Admin Guide](./15-admin-guide.md) — running the platform
+- [16 — API Reference](./16-api-reference.md) — every endpoint, error code and limit (also at `#/docs`)
 - [10 — Payments](./10-payments.md) — how top-ups are verified and reconciled
 - [07 — Testing](./07-testing.md) — what is guaranteed by automated suites
 - [09 — Operations](./09-operations.md) — SLOs and incident process

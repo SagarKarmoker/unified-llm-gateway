@@ -28,6 +28,7 @@ remove the row when you delete one. A phase is not "done" while its documents ar
 | 13 | [Roadmap](./13-roadmap.md) | Milestones M0–M8, progress | Planning; status reviews |
 | 14 | [User guide](./14-user-guide.md) | Signup, keys, top-up, chat/embeddings, errors, limits, billing, profile | Using the product; support |
 | 15 | [Admin guide](./15-admin-guide.md) | Catalog, pricing, settings, users, payments, incidents, hard rules | Operating the platform |
+| 16 | [API reference](./16-api-reference.md) | Endpoint-by-endpoint reference, errors, limits, SDK (also live at `/docs`) | Integrating with the API |
 | A | [Templates](./appendix-a-templates.md) | ADR, Go/No-Go, postmortem, release notes | Creating an artifact |
 
 ---
@@ -44,7 +45,7 @@ P5 Release     → 08-release.md
 P6 Operate     → 09-operations.md (+ 10-payments.md for money paths)
 P7 Improve     → 09-operations.md §Continuous improvement
 Cross-cutting  → 01-overview.md, 02-lifecycle.md, 11-governance.md, 12-risk-register.md, 13-roadmap.md
-  Docs for users → 14-user-guide.md ; for operators → 15-admin-guide.md
+  Docs for users → 14-user-guide.md ; for operators → 15-admin-guide.md ; for integrators → 16-api-reference.md
 ```
 
 ---
@@ -80,6 +81,7 @@ docs/
   13-roadmap.md               milestones
   14-user-guide.md            end-user guide (API + console)
   15-admin-guide.md           platform operator guide
+  16-api-reference.md         written API reference (mirrors /docs + /#/docs)
   appendix-a-templates.md     reusable templates
 
   requirements/               epics.md (epics + status), traceability.md (story → test → contract),

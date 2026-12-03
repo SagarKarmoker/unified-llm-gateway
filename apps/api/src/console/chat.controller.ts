@@ -1,5 +1,5 @@
 import { Body, Controller, Headers, Inject, Post, Req, Res, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { randomUUID } from 'node:crypto';
 import type { NormalizedChunk } from '@gateway/contracts';
 import type { Response } from 'express';
@@ -18,7 +18,7 @@ import { GATEWAY_SERVICE } from '../tokens';
  * `gateway.charged_micro`, then `[DONE]`. Aborting the request settles whatever was delivered.
  */
 @ApiTags('console')
-@ApiBearerAuth()
+@ApiCookieAuth('cookie')
 @UseGuards(SessionGuard, RateLimitGuard)
 @Controller('console/chat')
 export class ConsoleChatController {

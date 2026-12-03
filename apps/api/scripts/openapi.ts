@@ -7,20 +7,15 @@ import 'reflect-metadata';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { NestFactory } from '@nestjs/core';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from '../src/app.module';
+import { buildSwaggerConfig } from '../src/swagger';
 
 async function main(): Promise<void> {
   const app = await NestFactory.create(AppModule, { bodyParser: false, logger: false });
   await app.init();
 
-  const config = new DocumentBuilder()
-    .setTitle('Unified LLM Gateway')
-    .setDescription('OpenAI-compatible LLM routing and prepaid credit billing')
-    .setVersion('0.1.0')
-    .addBearerAuth({ type: 'http', scheme: 'bearer', description: 'Gateway API key' })
-    .addCookieAuth('better-auth.session_token')
-    .build();
+  const config = buildSwaggerConfig();
 
   const document = SwaggerModule.createDocument(app, config);
   const target = resolve(process.cwd(), '../../docs/requirements/contracts/openapi.json');

@@ -2,7 +2,7 @@
 
 **Phase:** cross-cutting · **Owner:** Tech Lead
 
-- [← Prev](./15-admin-guide.md) · [Index](./index.md)
+- [← Prev](./16-api-reference.md) · [Index](./index.md)
 
 Copy-paste starting points for the artifacts referenced across these documents.
 
@@ -111,4 +111,4 @@ new story files so the author ticks it inline.
 
 ---
 
-[← Prev](./15-admin-guide.md) · [Index](./index.md)
+[← Prev](./16-api-reference.md) · [Index](./index.md)
