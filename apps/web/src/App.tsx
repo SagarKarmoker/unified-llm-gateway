@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api, microToUsd } from './api';
 import { CommandPalette, type CommandItem } from './components/CommandPalette';
-import { Logo } from './components/Logo';
+import {
+  ADMIN_NAV,
+  ConsoleSidebar,
+  WORKSPACE_NAV,
+} from './components/ConsoleSidebar';
 import { PublicHeader } from './components/PublicHeader';
 import { ThemeToggle } from './components/ThemeToggle';
 import { AuthPage } from './pages/Auth';
@@ -13,6 +17,7 @@ import { ModelsPage } from './pages/Models';
 import { OverviewPage } from './pages/Overview';
 import { PlaygroundPage } from './pages/Playground';
 import { PricingPage } from './pages/Pricing';
+import { ProfilePage } from './pages/Profile';
 import { UsagePage } from './pages/Usage';
 import { AdminCatalogPage } from './pages/admin/Catalog';
 import { AdminProvidersPage } from './pages/admin/Providers';
@@ -21,26 +26,11 @@ import { AdminSettingsPage } from './pages/admin/Settings';
 import { useApi } from './hooks/useApi';
 import type { Me, PublicModel } from './types';
 
-const WORKSPACE_NAV = [
-  { route: 'overview', label: 'Overview' },
-  { route: 'playground', label: 'Playground' },
-  { route: 'models', label: 'Models' },
-  { route: 'keys', label: 'Keys' },
-  { route: 'credits', label: 'Credits' },
-  { route: 'usage', label: 'Usage' },
-] as const;
-
-const ADMIN_NAV = [
-  { route: 'admin/settings', label: 'Settings' },
-  { route: 'admin/providers', label: 'Providers' },
-  { route: 'admin/models', label: 'Models' },
-  { route: 'admin/reconciliation', label: 'Reconciliation' },
-] as const;
-
 type Route =
   | (typeof WORKSPACE_NAV)[number]['route']
   | (typeof ADMIN_NAV)[number]['route']
   | 'pricing'
+  | 'profile'
   | `models/${string}`;
 
 type PublicRoute = 'home' | 'models' | 'pricing' | 'signin' | 'signup' | `models/${string}`;
@@ -56,6 +46,7 @@ function parseRoute(hash: string): Route {
   if (raw === '' || raw === 'console') return 'overview';
   if (raw === 'admin') return 'admin/settings';
   if (raw === 'pricing') return 'pricing';
+  if (raw === 'profile') return 'profile';
   if (raw.startsWith('models/')) return decodeURIComponent(raw) as Route;
   return KNOWN_ROUTES.includes(raw) ? (raw as Route) : 'overview';
 }
@@ -64,6 +55,7 @@ function parsePublicRoute(hash: string): PublicRoute {
   const raw = hash.replace(/^#\/?/, '').replace(/\/+$/, '');
   if (raw === 'models') return 'models';
   if (raw === 'pricing') return 'pricing';
+  if (raw === 'profile') return 'signin';
   if (raw.startsWith('models/')) return decodeURIComponent(raw) as PublicRoute;
   if (raw === 'signin') return 'signin';
   if (raw === 'signup') return 'signup';
@@ -196,6 +188,7 @@ function Shell({
 }) {
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.hash));
   const [searchOpen, setSearchOpen] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const models = useApi<{ data: PublicModel[] }>('/public/models');
   const isAdmin = me.user.role === 'admin';
   const inAdmin = route.startsWith('admin/');
@@ -217,6 +210,15 @@ function Shell({
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSidebarOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [sidebarOpen]);
+
   // A hand-typed admin URL must not render an admin section for a non-admin session.
   useEffect(() => {
     if (!isAdmin && route.startsWith('admin/')) window.location.hash = '#/overview';
@@ -227,9 +229,6 @@ function Shell({
     onSignedOut();
   };
 
-  const product = me.user.name || me.user.email;
-  const initial = product.slice(0, 1).toUpperCase();
-
   const items = useMemo<CommandItem[]>(() => {
     const pages: CommandItem[] = [
       ...WORKSPACE_NAV.map((item) => ({
@@ -238,6 +237,7 @@ function Shell({
         hint: 'workspace',
         href: `#/${item.route}`,
       })),
+      { id: 'nav-profile', label: 'Profile & security', hint: 'account', href: '#/profile' },
       { id: 'nav-pricing', label: 'Pricing', hint: 'list prices', href: '#/pricing' },
       { id: 'nav-docs', label: 'API reference', hint: 'opens docs', href: '/docs' },
     ];
@@ -261,9 +261,19 @@ function Shell({
   }, [isAdmin, models.data]);
 
   const detailAlias = route.startsWith('models/') ? route.slice('models/'.length) : null;
+  const navItem =
+    WORKSPACE_NAV.find((item) => item.route === route) ??
+    ADMIN_NAV.find((item) => item.route === route);
+  const crumb = detailAlias
+    ? 'Model detail'
+    : route === 'profile'
+      ? 'Profile'
+      : route === 'pricing'
+        ? 'Pricing'
+        : (navItem?.label ?? 'Overview');
 
   return (
-    <div className="app">
+    <div className="console-shell">
       <button
         type="button"
         className="skip"
@@ -272,103 +282,55 @@ function Shell({
         Skip to content
       </button>
 
-      <header className="topbar">
-        <div className="topbar-inner">
-          <a className="brand" href="#/overview" aria-label="Gateway home">
-            <Logo />
-            <span className="brand-word">gateway</span>
+      <ConsoleSidebar
+        me={me}
+        route={route}
+        open={sidebarOpen}
+        onClose={() => setSidebarOpen(false)}
+        onSignOut={() => void signOut()}
+      />
+
+      <div className="console-main">
+        <header className="console-topbar">
+          <button
+            type="button"
+            className="ghost small menu-button"
+            aria-label="Open navigation"
+            aria-expanded={sidebarOpen}
+            onClick={() => setSidebarOpen(true)}
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+              <path d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
+          </button>
+          <span className="console-crumb">{crumb}</span>
+          <button
+            type="button"
+            className="search-trigger"
+            onClick={() => setSearchOpen(true)}
+            aria-label="Search pages and models"
+          >
+            <span aria-hidden="true">⌕</span> <span className="search-label">Search</span>{' '}
+            <kbd>⌘K</kbd>
+          </button>
+          <div className="grow" />
+          <a className="ghost small topbar-link" href="/docs" target="_blank" rel="noreferrer">
+            API docs <span aria-hidden="true">↗</span>
           </a>
+        </header>
 
-          <nav className="topnav" aria-label="Primary">
-            {WORKSPACE_NAV.map((item) => {
-              const active =
-                route === item.route ||
-                (item.route === 'models' && route.startsWith('models/'));
-              return (
-                <a
-                  key={item.route}
-                  href={`#/${item.route}`}
-                  className={active ? 'active' : undefined}
-                  aria-current={active ? 'page' : undefined}
-                >
-                  {item.label}
-                </a>
-              );
-            })}
-            {isAdmin && (
-              <a
-                href="#/admin/settings"
-                className={inAdmin ? 'active' : undefined}
-                aria-current={inAdmin ? 'page' : undefined}
-              >
-                Admin
-              </a>
-            )}
-            <a className="nav-docs" href="/docs" target="_blank" rel="noreferrer">
-              Docs <span aria-hidden="true">↗</span>
-            </a>
-          </nav>
-
-          <div className="topbar-right">
-            <button
-              type="button"
-              className="search-trigger"
-              onClick={() => setSearchOpen(true)}
-              aria-label="Search pages and models"
-            >
-              <span aria-hidden="true">⌕</span> <span className="search-label">Search</span> <kbd>⌘K</kbd>
-            </button>
-            <a className="credit-pill" href="#/credits" title="Available credit">
-              <span className="credit-label">Credit</span>
-              <strong className="mono">{microToUsd(me.balance.availableMicro)}</strong>
-              <span className="credit-label">USD</span>
-            </a>
-            <a className="button primary small" href="#/credits">
-              Top up
-            </a>
-            <div className="account">
-              <span className="avatar" aria-hidden="true">
-                {initial}
-              </span>
-              <span className="account-name">{product}</span>
-              <ThemeToggle />
-              <button type="button" className="ghost small" onClick={() => void signOut()}>
-                Sign out
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {inAdmin && isAdmin && (
-          <div className="subnav">
-            <div className="subnav-inner">
-              <span className="subnav-label">Admin</span>
-              {ADMIN_NAV.map((item) => (
-                <a
-                  key={item.route}
-                  href={`#/${item.route}`}
-                  className={route === item.route ? 'active' : undefined}
-                  aria-current={route === item.route ? 'page' : undefined}
-                >
-                  {item.label}
-                </a>
-              ))}
-              <span className="grow" />
-              <span className="muted small">{me.user.email}</span>
-            </div>
-          </div>
-        )}
-      </header>
-
-      <main className="content" id="main" tabIndex={-1}>
-        {detailAlias ? (
-          <ModelDetailPage alias={detailAlias} signedIn />
-        ) : inAdmin && !isAdmin ? (
-          <OverviewPage me={me} />
-        ) : (
-          renderRoute(route, me, onRefreshSession)
-        )}
-      </main>
+        <main className="content console-content" id="main" tabIndex={-1}>
+          {detailAlias ? (
+            <ModelDetailPage alias={detailAlias} signedIn />
+          ) : route === 'profile' ? (
+            <ProfilePage me={me} onRefreshSession={onRefreshSession} />
+          ) : inAdmin && !isAdmin ? (
+            <OverviewPage me={me} />
+          ) : (
+            renderRoute(route, me, onRefreshSession)
+          )}
+        </main>
+      </div>
 
       <CommandPalette open={searchOpen} onClose={() => setSearchOpen(false)} items={items} />
     </div>

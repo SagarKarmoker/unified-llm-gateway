@@ -27,15 +27,17 @@ export function Card({
   title,
   description,
   actions,
+  className,
   children,
 }: {
   title?: string;
   description?: ReactNode;
   actions?: ReactNode;
+  className?: string;
   children: ReactNode;
 }) {
   return (
-    <section className="card">
+    <section className={className ? `card ${className}` : 'card'}>
       {(title || actions) && (
         <div className="card-head">
           <div className="card-title">

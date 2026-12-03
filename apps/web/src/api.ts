@@ -21,7 +21,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     const error: ApiError = {
       status: response.status,
       code: body?.error?.code ?? 'unknown',
-      message: body?.error?.message ?? response.statusText,
+      message: body?.error?.message ?? body?.message ?? response.statusText,
     };
     throw error;
   }
