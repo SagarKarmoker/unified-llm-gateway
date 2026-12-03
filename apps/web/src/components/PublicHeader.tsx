@@ -34,6 +34,9 @@ export function PublicHeader({
             Docs <span aria-hidden="true">↗</span>
           </a>
           <a href="#how">How it works</a>
+          <a className="nav-mobile-only" href="#/signin">
+            Sign in
+          </a>
         </nav>
 
         <div className="topbar-right">
