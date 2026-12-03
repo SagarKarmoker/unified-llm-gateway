@@ -210,6 +210,43 @@ export class SettingsPatchDto {
   @Max(1_000_000)
   rateLimitIpPerMinute?: number;
 
+  @ApiPropertyOptional({ description: 'Token bucket size for the session-authenticated admin surface' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(100_000)
+  rateLimitAdminBurst?: number;
+
+  @ApiPropertyOptional({ description: 'Sustained requests per minute for the admin surface' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(1_000_000)
+  rateLimitAdminPerMinute?: number;
+
+  @ApiPropertyOptional({ description: 'Token bucket size for the NowPayments IPN endpoint per client IP' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(100_000)
+  rateLimitIpnBurst?: number;
+
+  @ApiPropertyOptional({ description: 'Sustained IPN callbacks per minute per client IP' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(1_000_000)
+  rateLimitIpnPerMinute?: number;
+
+  @ApiPropertyOptional({
+    description: 'Reject signed IPN events older than this many seconds (0 disables the check)',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(86_400)
+  ipnMaxAgeSeconds?: number;
+
   @ApiPropertyOptional({ description: 'Minimum top-up in micro-USD' })
   @IsOptional()
   @Matches(/^\d+$/)

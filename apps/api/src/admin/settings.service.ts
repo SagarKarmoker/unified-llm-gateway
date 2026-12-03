@@ -13,6 +13,16 @@ export interface PlatformSettings {
   readonly rateLimitIpBurst: number;
   /** Sustained requests per minute per client IP (pre-auth). */
   readonly rateLimitIpPerMinute: number;
+  /** Token bucket size for the session-authenticated admin surface. */
+  readonly rateLimitAdminBurst: number;
+  /** Sustained requests per minute for the admin surface (ledger and adjustments included). */
+  readonly rateLimitAdminPerMinute: number;
+  /** Token bucket size for the public NowPayments IPN endpoint, per client IP. */
+  readonly rateLimitIpnBurst: number;
+  /** Sustained IPN callbacks per minute per client IP. */
+  readonly rateLimitIpnPerMinute: number;
+  /** Reject signed IPN events whose provider timestamp is older than this (0 disables). */
+  readonly ipnMaxAgeSeconds: number;
   /** Minimum top-up in micro-USD. */
   readonly minTopupMicro: string;
 }
@@ -23,8 +33,54 @@ export const DEFAULT_SETTINGS: PlatformSettings = {
   rateLimitPerMinute: 120,
   rateLimitIpBurst: 120,
   rateLimitIpPerMinute: 600,
+  rateLimitAdminBurst: 30,
+  rateLimitAdminPerMinute: 120,
+  rateLimitIpnBurst: 30,
+  rateLimitIpnPerMinute: 60,
+  ipnMaxAgeSeconds: 3_600,
   minTopupMicro: '1000000',
 };
+
+/** Invalid overrides are ignored rather than clamped: throttling must never change silently. */
+function envInt(
+  env: Record<string, string | undefined>,
+  name: string,
+  min: number,
+  max: number,
+): number | undefined {
+  const raw = env[name];
+  if (raw === undefined || raw.trim() === '') return undefined;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < min || value > max) {
+    console.warn('settings_env_override_ignored', { name, min, max });
+    return undefined;
+  }
+  return value;
+}
+
+/**
+ * Environment overrides for the admin/IPN knobs (TD-20, TD-25, TD-31).
+ *
+ * They seed the defaults, so a stored `platform_settings` row still wins: the dashboard stays the
+ * source of truth once an admin edits a value. Reading `process.env` here is deliberate and
+ * temporary — these keys belong in `@gateway/config`'s `EnvSchema` (outside this lane's paths), so
+ * the parse is pure (`env` is injectable) and unit tested.
+ */
+export function envSettingOverrides(
+  env: Record<string, string | undefined> = process.env,
+): Partial<PlatformSettings> {
+  const overrides: Partial<Record<keyof PlatformSettings, number>> = {
+    rateLimitAdminBurst: envInt(env, 'RATE_LIMIT_ADMIN_BURST', 1, 100_000),
+    rateLimitAdminPerMinute: envInt(env, 'RATE_LIMIT_ADMIN_PER_MINUTE', 1, 1_000_000),
+    rateLimitIpnBurst: envInt(env, 'RATE_LIMIT_IPN_BURST', 1, 100_000),
+    rateLimitIpnPerMinute: envInt(env, 'RATE_LIMIT_IPN_PER_MINUTE', 1, 1_000_000),
+    // 0 is meaningful (disables the replay window), so the lower bound is 0 here.
+    ipnMaxAgeSeconds: envInt(env, 'IPN_MAX_AGE_SECONDS', 0, 86_400),
+  };
+  return Object.fromEntries(
+    Object.entries(overrides).filter(([, value]) => value !== undefined),
+  ) as Partial<PlatformSettings>;
+}
 
 const CACHE_TTL_MS = 15_000;
 
@@ -35,7 +91,11 @@ const CACHE_TTL_MS = 15_000;
 export class SettingsService {
   private cached: { value: PlatformSettings; expiresAt: number } | null = null;
 
-  constructor(private readonly db: { pool: SqlClient }) {}
+  constructor(
+    private readonly db: { pool: SqlClient },
+    /** Injectable for tests; defaults to the process environment. */
+    private readonly env: Record<string, string | undefined> = process.env,
+  ) {}
 
   async get(): Promise<PlatformSettings> {
     if (this.cached && this.cached.expiresAt > Date.now()) return this.cached.value;
@@ -44,7 +104,12 @@ export class SettingsService {
       `SELECT value FROM platform_settings WHERE key = 'platform'`,
     );
     const stored = (result.rows[0]?.value ?? {}) as Partial<PlatformSettings>;
-    const value = this.sanitize({ ...DEFAULT_SETTINGS, ...stored });
+    // Precedence: stored row > env override > hardcoded safe default.
+    const value = this.sanitize({
+      ...DEFAULT_SETTINGS,
+      ...envSettingOverrides(this.env),
+      ...stored,
+    });
     this.cached = { value, expiresAt: Date.now() + CACHE_TTL_MS };
     return value;
   }
@@ -81,6 +146,11 @@ export class SettingsService {
     const perMinute = Number(input.rateLimitPerMinute);
     const ipBurst = Number(input.rateLimitIpBurst);
     const ipPerMinute = Number(input.rateLimitIpPerMinute);
+    const adminBurst = Number(input.rateLimitAdminBurst);
+    const adminPerMinute = Number(input.rateLimitAdminPerMinute);
+    const ipnBurst = Number(input.rateLimitIpnBurst);
+    const ipnPerMinute = Number(input.rateLimitIpnPerMinute);
+    const ipnMaxAgeSeconds = Number(input.ipnMaxAgeSeconds);
     let minTopupMicro: string;
     try {
       minTopupMicro = BigInt(input.minTopupMicro).toString();
@@ -106,6 +176,30 @@ export class SettingsService {
         'rateLimitIpPerMinute must be a positive integer',
       );
     }
+    if (!Number.isInteger(adminBurst) || adminBurst < 1 || adminBurst > 100_000) {
+      throw new GatewayError('invalid_request', 'rateLimitAdminBurst must be a positive integer');
+    }
+    if (!Number.isInteger(adminPerMinute) || adminPerMinute < 1 || adminPerMinute > 1_000_000) {
+      throw new GatewayError(
+        'invalid_request',
+        'rateLimitAdminPerMinute must be a positive integer',
+      );
+    }
+    if (!Number.isInteger(ipnBurst) || ipnBurst < 1 || ipnBurst > 100_000) {
+      throw new GatewayError('invalid_request', 'rateLimitIpnBurst must be a positive integer');
+    }
+    if (!Number.isInteger(ipnPerMinute) || ipnPerMinute < 1 || ipnPerMinute > 1_000_000) {
+      throw new GatewayError(
+        'invalid_request',
+        'rateLimitIpnPerMinute must be a positive integer',
+      );
+    }
+    if (!Number.isInteger(ipnMaxAgeSeconds) || ipnMaxAgeSeconds < 0 || ipnMaxAgeSeconds > 86_400) {
+      throw new GatewayError(
+        'invalid_request',
+        'ipnMaxAgeSeconds must be an integer between 0 and 86400 (0 disables the check)',
+      );
+    }
     if (BigInt(minTopupMicro) < 0n) {
       throw new GatewayError('invalid_request', 'minTopupMicro must be non-negative');
     }
@@ -116,6 +210,11 @@ export class SettingsService {
       rateLimitPerMinute: perMinute,
       rateLimitIpBurst: ipBurst,
       rateLimitIpPerMinute: ipPerMinute,
+      rateLimitAdminBurst: adminBurst,
+      rateLimitAdminPerMinute: adminPerMinute,
+      rateLimitIpnBurst: ipnBurst,
+      rateLimitIpnPerMinute: ipnPerMinute,
+      ipnMaxAgeSeconds,
       minTopupMicro,
     };
   }
