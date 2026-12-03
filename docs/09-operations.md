@@ -69,6 +69,72 @@ Start it with `pnpm dev:worker` locally, or the `worker` service in
 `infra/docker/compose/docker-compose.prod.yml`. Logs are JSON (`worker_started`, `task_done`,
 `task_failed`, `task_skipped`); alert on `task_failed` and on repeated `task_skipped`.
 
+## 2.2 Latency budget and benchmark
+
+**Budget:** the gateway adds **≤ 80 ms at p97.5** over the provider on `POST /v1/chat/completions`
+(TD-36/TD-42; the SLO table above quotes the same budget at p95 — the harness gates the stricter
+p97.5 so a passing run also satisfies the SLO). Every measurement counts including auth, rate limit,
+hold, provider round trip and settle — there is no separate "gateway time" clock in the app.
+
+**Harness:** `scripts/bench.mjs` (zero dependencies, node only). It drives the real billed path with
+keep-alive connections and reports p50/p95/p97.5/p99, mean, max, throughput, error rate and the
+error distribution. Requests go to the mock provider (`mock/echo` by default), so no external
+provider latency, no external call and no spend is involved. Because the mock returns immediately,
+the measured distribution is the gateway's own overhead — the number the NFR is about.
+
+**Run it on a quiet host/VM** (laptop timings swing ±40%, TD-42, so they are indicative only):
+
+1. Check no other agent, build, test run, `pnpm dev:web` or `docker compose build` is running on the
+   host; a single busy core invalidates p97.5. On the VM use the same size as production (ADR-0007).
+2. Start the API alone (`pnpm dev` locally, the `api` service in the prod compose on the VM) with the
+   catalog seeded (`pnpm catalog:seed`) and `mock/echo` available.
+3. Create a key with credit and raise the per-key limits for the run — the default bucket
+   (`RATE_LIMIT_BURST=20`) throttles a benchmark and shows up as 429s, not as latency.
+4. Measure three runs and keep the middle one; `--json` output is what the table below records.
+
+```bash
+# human-readable, 300 requests at concurrency 10, fails above the 80 ms p97.5 budget
+GATEWAY_KEY=sk_ullm_... pnpm bench --iterations 300 --concurrency 10 --max-p97 80
+
+# 30-second window, machine-readable (CI / evidence file)
+GATEWAY_KEY=sk_ullm_... node scripts/bench.mjs --duration 30 --concurrency 20 --json > bench.json
+```
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--url` | `$API_URL` or `http://localhost:3000` | API base URL |
+| `--key` | `$GATEWAY_KEY` | API key (required) |
+| `--model` | `mock/echo` | Model alias to call |
+| `--iterations` | 200 | Total requests; stops at whichever limit comes first |
+| `--duration` | `0` (off) | Run for N seconds instead of a fixed count |
+| `--concurrency` | 10 | In-flight requests |
+| `--warmup` | 10 | Discarded requests before measuring |
+| `--max-p97` | 80 | Fail when p97.5 exceeds this many ms |
+| `--max-error-rate` | 0 | Allowed failed-request share in percent |
+| `--timeout` | 30000 | Per-request timeout (ms) |
+
+Exit codes: `0` pass · `1` budget or error-rate failure (also a failed warmup) · `2` usage error.
+The run prints an `NFR comparison` block (budget, measured p97.5, headroom, verdict) so the output
+can be pasted straight into a release note.
+
+**Results** (fill in on the quiet VM; keep the row that produced the numbers):
+
+| Date | Host | Commit | Model | Conc. | Requests | p50 | p95 | p97.5 | p99 | rps | Errors | ≤80 ms? |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| _placeholder — fill on the VM_ | single 4 GB VM (ADR-0007) | `<sha>` | `mock/echo` | 10 | 300 | — | — | — | — | — | 0 | pending |
+
+A row is only evidence when the host was quiet, the error rate was 0, and the commit is recorded.
+
+**Span telemetry (complements the percentiles).** The API keeps an AsyncLocalStorage span context
+per request: a root `http` span plus cheap stage spans (`body_parse`, `response_write`). Auth, rate
+limiting, the provider call and settlement are not instrumented yet (TD-15), so do not read the span
+tree as a complete breakdown. Every completed span increments
+`gateway_spans_total{name}` on `/metrics`. Setting `TRACE_SPANS=true` additionally emits one compact
+`http_spans` log line per request (request id, route, total ms, span tree); leave it off in
+production unless you are actively investigating latency.
+
+---
+
 ## 3. Runbooks
 
 `docs/operations/runbooks/`:
