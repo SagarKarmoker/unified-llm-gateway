@@ -1,6 +1,13 @@
+import type { ReactNode } from 'react';
 import { Logo } from './Logo';
 
-export function PublicHeader({ onAuth }: { onAuth?: (mode: 'signin' | 'signup') => void }) {
+export function PublicHeader({
+  onSearch,
+  children,
+}: {
+  onSearch?: () => void;
+  children?: ReactNode;
+}) {
   return (
     <header className="topbar public">
       <div className="topbar-inner">
@@ -19,6 +26,17 @@ export function PublicHeader({ onAuth }: { onAuth?: (mode: 'signin' | 'signup') 
         </nav>
 
         <div className="topbar-right">
+          {onSearch && (
+            <button
+              type="button"
+              className="search-trigger"
+              onClick={onSearch}
+              aria-label="Search pages and models"
+            >
+              <span aria-hidden="true">⌕</span> <span className="search-label">Search</span> <kbd>⌘K</kbd>
+            </button>
+          )}
+          {children}
           <a className="ghost button small" href="#/signin">
             Sign in
           </a>

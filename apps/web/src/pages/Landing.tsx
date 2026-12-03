@@ -136,7 +136,9 @@ export function LandingPage() {
               <li className="model-card" key={model.id}>
                 <div className="model-body">
                   <div className="model-title-row">
-                    <h3>{model.id}</h3>
+                    <h3>
+                      <a href={`#/models/${encodeURIComponent(model.id)}`}>{model.id}</a>
+                    </h3>
                     {model.routes > 1 && <span className="badge">{model.routes} routes</span>}
                   </div>
                   <p className="muted small">by {model.provider.name}</p>

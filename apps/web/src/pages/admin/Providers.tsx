@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, errorMessage, timestamp } from '../../api';
 import {
   Badge,
@@ -38,6 +38,14 @@ export function AdminProvidersPage() {
     setNotice(null);
     health.reload();
   };
+
+  // Poll provider health while the tab is visible; the endpoint is cheap and timeout-bounded.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') health.reload();
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [health.reload]);
 
   const reloadRegistry = async () => {
     try {
