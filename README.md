@@ -6,8 +6,23 @@ crypto top-ups (NowPayments, mock provider locally until sandbox credentials exi
 
 ## Status
 
-Sprint 0 (foundation). Nothing is billable or auth-guarded yet — see
-[`shared_memory.md`](./shared_memory.md) for the live board.
+v1.0 release candidate — all v1 surfaces are implemented and guarded: OpenAI-compatible chat
+(JSON + SSE) and embeddings, prepaid ledger with holds and settlement, NowPayments top-ups,
+the public catalog/pricing pages, the signed-in console (playground, keys, credits, usage, profile &
+security) and the admin platform (users, settings, providers, catalog, reconciliation).
+467 tests / 64 files, coverage 93.2 / 87.5 / 85.5, 37 contract paths. Remaining launch items are
+owner actions (live paid IPN, named tunnel/DNS, quiet-VM bench) — see
+[`shared_memory.md`](./shared_memory.md) and
+[`docs/release/uat-2026-12-03.md`](./docs/release/uat-2026-12-03.md).
+
+## Documentation
+
+| You want to… | Read |
+|---|---|
+| Use the product (sign up, keys, top up, call the API, console) | [`docs/14-user-guide.md`](./docs/14-user-guide.md) |
+| Operate the platform (catalog, pricing, users, payments, incidents) | [`docs/15-admin-guide.md`](./docs/15-admin-guide.md) |
+| Understand the process, gates and phase documents | [`docs/index.md`](./docs/index.md) |
+| See live status, lanes and verification state | [`shared_memory.md`](./shared_memory.md) |
 
 ## Quickstart
 
@@ -163,7 +178,8 @@ packages/ratelimit     Redis token bucket (per-key + per-IP)
 packages/observability Prometheus registry, redaction, JSON logger
 packages/ops           hold reaper, reconciliation, intent expiry
 infra/docker/compose   local postgres + redis
-docs/                  SDLC, requirements, architecture, ADRs, runbooks
+docs/                  SDLC, requirements, architecture, ADRs, runbooks, user + admin guides,
+                       release notes and UAT records
 shared_memory.md       agile board and agent handoff protocol
 ```
 

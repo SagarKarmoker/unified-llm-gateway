@@ -10,7 +10,7 @@
 
 ```
                         ┌──────────────────────────────┐
- Browser / CLI / SDK ──▶│  apps/web (Next.js console)  │
+ Browser / CLI / SDK ──▶│  apps/web (Vite + React SPA) │
                         └───────────────┬──────────────┘
                                         │
                         ┌───────────────▼──────────────┐
@@ -33,6 +33,20 @@
 
 Two entry planes share one NestJS application: `/v1/*` (API-key auth) and `/console/*` +
 `/admin/*` (session auth, role guard). They never share a controller.
+
+**Console surface map** (Vite + React SPA, ADR-0011; the browser talks to the API with a session
+cookie and gets no provider secrets):
+
+| Shell | Routes | Notes |
+|---|---|---|
+| Public | `#/`, `#/models`, `#/models/<alias>`, `#/pricing`, `#/signin`, `#/signup` | No palette trigger on `#/`; `⌘K` palette available everywhere |
+| Workspace | `#/overview`, `#/playground`, `#/models`, `#/keys`, `#/credits`, `#/usage`, `#/profile`, `#/pricing` | Persistent left sidebar (248 px) + slim contextual topbar |
+| Admin | `#/admin/users`, `#/admin/settings`, `#/admin/providers`, `#/admin/models`, `#/admin/reconciliation` | Rendered only when `role = 'admin'` |
+
+Playground chat posts to `POST /console/chat/completions`, which reuses the same ledger path as
+`/v1/chat/completions` with `apiKeyId: 'console'` — the playground is billed, never free. Streaming,
+usage and the applied charge are shown to the user. Design language and measured reference notes:
+`docs/design/reference-notes.md`.
 
 ---
 
@@ -194,7 +208,10 @@ Any decision that is expensive to reverse gets an ADR in `docs/adr/NNNN-title.md
 3. Better Auth vs. custom auth; session strategy → **decided: Better Auth sessions + own hashed API keys (ADR-0006)**
 4. Streaming implementation (proxy vs. passthrough; backpressure handling)
 5. Queue/worker tech (BullMQ + Redis vs. alternatives)
-6. Hosting target and managed Postgres/Redis choice
+6. Hosting target and managed Postgres/Redis choice → **decided: single 4 GB VM, compose-managed (ADR-0007)**
+5b. Public IPN ingress → **decided: public HTTPS endpoint + HMAC + replay window (ADR-0009)**
+5c. Catalog source of truth → **decided: DB-driven providers/models/routes (ADR-0010)**
+7b. Console delivery → **decided: Vite + React SPA (ADR-0011)**
 7. OpenAPI generation strategy (decorators vs. Zod → OpenAPI)
 8. Money representation and rounding rules
 
@@ -207,6 +224,8 @@ Any decision that is expensive to reverse gets an ADR in `docs/adr/NNNN-title.md
 - Threat model signed off by owner.
 - Test strategy approved (feeds [07-testing.md](./07-testing.md)).
 - Local stack shape agreed: `pnpm compose:up` boots api, worker, web, postgres, redis, mock provider.
+- Console surface map above matches the shipped routes; user-facing behaviour is documented in
+  [14 — User Guide](./14-user-guide.md) and [15 — Admin Guide](./15-admin-guide.md).
 
 ---
 

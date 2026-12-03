@@ -221,7 +221,7 @@ Postmortem template: [appendix-a-templates.md §3](./appendix-a-templates.md#3-p
 - Retro actions
 - Postmortem actions
 - SLO misses and error-budget burn
-- Tech-debt register (`docs/operations/tech-debt.md`) — each item carries a trigger ("fix before X")
+- Tech-debt register ([`docs/operations/tech-debt.md`](./operations/tech-debt.md)) — every item carries a trigger ("fix before X"); the RAID log is [`docs/operations/raid.md`](./operations/raid.md)
   so it cannot rot silently
 - Provider/model economics changes
 

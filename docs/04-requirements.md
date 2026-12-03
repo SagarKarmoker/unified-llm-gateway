@@ -10,10 +10,12 @@
 
 ```
 docs/requirements/
-  epics.md                 # E1..En with outcome statements
-  stories/E<n>-<slug>.md   # one file per story, Gherkin ACs
-  traceability.md          # story ↔ test ↔ PR ↔ release
-  contracts/openapi.yaml   # contract-first surface, reviewed as source
+  epics.md                 # E1..En with outcome statements and current status
+  stories/README.md        # convention for new one-file-per-story work
+  stories/E<n>-<slug>.md   # one file per story, Gherkin ACs (v1.x onward)
+  stories/v1-shipped.md    # consolidated v1 stories (shipped as parallel lanes)
+  traceability.md          # story ↔ test ↔ contract ↔ status
+  contracts/openapi.json   # contract-first surface, reviewed as source
 ```
 
 ---
@@ -31,7 +33,7 @@ docs/requirements/
 | E7 | Admin console | Provider/model/pricing CRUD, user + ledger inspection, manual adjustments |
 | E8 | Usage & analytics | User dashboard: spend, tokens, latency, error rates, export |
 | E9 | Platform ops | SLO dashboards, alerts, reconciliation job, runbooks |
-| E10 | Developer experience | Docs site, OpenAPI spec, API key quickstart, error taxonomy |
+| E10 | Developer experience | OpenAPI spec, SDK, API quickstart, error taxonomy, user guide |
 
 Sequencing: E1 → E2 → E4 → E6 → E3 → E5 → E7 → E8 → E9 → E10 (see
 [13-roadmap.md](./13-roadmap.md)). E2 before E4 is mandatory: no gateway traffic before the ledger
@@ -100,6 +102,8 @@ flag gateway.chat.enabled=false → 503 with Retry-After
 ## 6. Exit gate
 
 - E1–E5 stories are Ready.
+- Epic status and the traceability matrix are current for every shipped story
+  ([epics.md](./requirements/epics.md), [traceability.md](./requirements/traceability.md)).
 - OpenAPI draft of `/v1/chat/completions` reviewed by owner.
 - Traceability matrix exists and is empty-but-shaped (columns defined).
 

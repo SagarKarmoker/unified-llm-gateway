@@ -25,7 +25,9 @@ remove the row when you delete one. A phase is not "done" while its documents ar
 | 10 | [Payments](./10-payments.md) | NowPayments integration gates and failure tests | Touching the money path |
 | 11 | [Governance](./11-governance.md) | RACI, delivery and product metrics | Reviews, reporting |
 | 12 | [Risk register](./12-risk-register.md) | Top risks and mitigations | Monthly review |
-| 13 | [Roadmap](./13-roadmap.md) | Milestones M0–M8 | Planning |
+| 13 | [Roadmap](./13-roadmap.md) | Milestones M0–M8, progress | Planning; status reviews |
+| 14 | [User guide](./14-user-guide.md) | Signup, keys, top-up, chat/embeddings, errors, limits, billing, profile | Using the product; support |
+| 15 | [Admin guide](./15-admin-guide.md) | Catalog, pricing, settings, users, payments, incidents, hard rules | Operating the platform |
 | A | [Templates](./appendix-a-templates.md) | ADR, Go/No-Go, postmortem, release notes | Creating an artifact |
 
 ---
@@ -42,6 +44,7 @@ P5 Release     → 08-release.md
 P6 Operate     → 09-operations.md (+ 10-payments.md for money paths)
 P7 Improve     → 09-operations.md §Continuous improvement
 Cross-cutting  → 01-overview.md, 02-lifecycle.md, 11-governance.md, 12-risk-register.md, 13-roadmap.md
+  Docs for users → 14-user-guide.md ; for operators → 15-admin-guide.md
 ```
 
 ---
@@ -75,13 +78,18 @@ docs/
   11-governance.md            RACI, metrics
   12-risk-register.md         RAID top risks
   13-roadmap.md               milestones
+  14-user-guide.md            end-user guide (API + console)
+  15-admin-guide.md           platform operator guide
   appendix-a-templates.md     reusable templates
 
-  requirements/               epics.md, stories/, traceability.md, contracts/openapi.yaml
+  requirements/               epics.md (epics + status), traceability.md (story → test → contract),
+                              contracts/openapi.json, stories/README.md + stories/v1-shipped.md
   architecture/               hld.md, lld.md, domain-model.md, erd.md, threat-model.md
   adr/                        NNNN-title.md
   design/                     reference-notes.md (openrouter.ai parity findings)
-  operations/                 second-provider.md, raid.md, tech-debt.md, runbooks/, postmortems/
+  release/                    uat-*.md, release-notes-*.md
+  operations/                 second-provider.md, raid.md (assumptions/issues/dependencies),
+                              tech-debt.md (TD register with triggers), runbooks/, postmortems/
   release/                    uat-YYYY-MM-DD.md, release-notes-*.md
 ```
 

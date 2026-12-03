@@ -2,7 +2,10 @@
 
 **Phase:** cross-cutting · **Owner:** Platform Owner
 
-- [Index](./index.md) · [Next →](./02-lifecycle.md)
+- User-facing and operator documentation lives in [14 — User Guide](./14-user-guide.md) and
+[15 — Admin Guide](./15-admin-guide.md); the process documents above describe how it was built.
+
+[Index](./index.md) · [Next →](./02-lifecycle.md)
 
 ---
 
@@ -36,8 +39,8 @@ flowchart LR
 
 | Actor | Description | Primary surfaces |
 |---|---|---|
-| **User** (developer / team) | Signs up, creates API keys, tops up credits with crypto, calls the API, views usage | Web console, REST API |
-| **Admin / Platform Owner** | Configures providers, models, pricing/margins, reviews revenue and fraud, manages users and refunds | Admin console, admin REST API |
+| **User** (developer / team) | Signs up, creates API keys, tops up credits with crypto, calls the API, uses the playground, views usage, manages profile and sessions | Web console, REST API |
+| **Admin / Platform Owner** | Configures providers, models, pricing/margins, manages users (roles, disable/enable, session revoke, audited adjustments), reviews revenue and reconciliation | Admin console, admin REST API |
 | **System** | Router, metering, credit ledger, payment reconciler, provider health monitor | Workers, cron |
 
 ---
@@ -46,13 +49,14 @@ flowchart LR
 
 ### 3.1 In scope (v1)
 
-- Multi-tenant auth (Better Auth), email/password + OAuth, session + API keys
-- Prepaid credit ledger (double-entry), atomic debit/refund
+- Multi-tenant auth (Better Auth) with email/password, session cookies + hashed scoped API keys (OAuth deferred)
+- Prepaid credit ledger (double-entry, append-only), atomic debit, holds, settlement, audited adjustments (no refunds — see policy below)
 - Unified OpenAI-compatible API: `chat/completions` (streaming + non-streaming), `models`, `embeddings`
 - Provider adapters: at minimum 2 live providers + 1 mock provider for test/dev
 - Routing policy: model-alias resolution, provider failover, per-request timeout/retry
 - Metering: prompt/completion tokens, cost = provider cost × margin, per-request audit record
-- Payments: **NowPayments only** — hosted invoice, IPN webhook, idempotent crediting, reconciliation, refund policy
+- Payments: **NowPayments only** — hosted invoice, signed IPN webhook with a replay window, credit-exactly-once, reconciliation
+- Console: public catalog/pricing pages, workspace (overview, playground with streaming, keys, credits, usage with CSV export, profile & security), admin surfaces (users, settings, providers, catalog, reconciliation)
 - Admin: provider/model CRUD, pricing, user lookup, ledger inspection, manual adjustment with audit trail
 - Observability: structured logs, metrics, traces, error-budget dashboard
 - Swagger/OpenAPI published and versioned
@@ -67,13 +71,27 @@ BYOK (bring-your-own-key), teams/organizations beyond a single owner account, on
 pnpm · NestJS · Better Auth · Swagger · docker compose for local dev · SOLID · NowPayments only ·
 `context7` for current upstream docs · `rea` for frontend reference work.
 
+### 3.4 Product policy (v1, fixed)
+
+- **Payments:** crypto top-ups via NowPayments only; no cards, no invoicing, no postpaid lines.
+- **Refunds:** none. All top-ups are final.
+- **Tax:** not computed, not withheld, not reported.
+- **KYC:** none. Customers from all countries are accepted.
+- **Currency:** USD; money is integer micro-USD (1 USD = 1,000,000) end to end.
+- **Billing:** prepaid; a request only starts when the balance covers its estimate; the balance never
+  goes negative.
+- **Free tier:** none. The playground is billed like an API call.
+
+These are product decisions, not configuration. Changing one is a scope change that touches
+[10 — Payments](./10-payments.md), the console copy and the user guide.
+
 ---
 
 ## 4. Non-functional targets
 
 | Attribute | Target (v1) |
 |---|---|
-| Gateway latency overhead | p95 ≤ 80 ms added over provider latency |
+| Gateway latency overhead | p97.5 ≤ 80 ms added over provider latency (measured by `pnpm bench` on a quiet host) |
 | Availability | 99.9% monthly (API plane) |
 | Streaming TTFB | ≤ 1.5 s p95 for first token, provider-dependent |
 | Throughput | 200 rps sustained, 500 rps burst on 2 API replicas |
@@ -85,5 +103,8 @@ These targets are quoted by tests and gates in [Testing](./07-testing.md) and
 [Operations](./09-operations.md); changing one requires updating both documents.
 
 ---
+
+User-facing and operator documentation lives in [14 — User Guide](./14-user-guide.md) and
+[15 — Admin Guide](./15-admin-guide.md); the process documents above describe how it was built.
 
 [Index](./index.md) · [Next →](./02-lifecycle.md)

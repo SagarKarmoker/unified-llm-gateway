@@ -1,6 +1,6 @@
 # Shared Memory — Project State
 
-**Owner:** Platform Owner · **Updated:** 2026-12-02 · **Sprint:** 1 done → Sprint 2 ready
+**Owner:** Platform Owner · **Updated:** 2026-12-03 · **Sprint:** v1.0 release candidate; launch items are owner-blocked
 **Read first:** [`AGENTS.md`](./AGENTS.md) → [`docs/index.md`](./docs/index.md) → this file.
 
 This file is the **single source of truth for progress**. Code says what exists; this file says what
@@ -35,17 +35,19 @@ evidence.
 
 | Field | Value |
 |---|---|
-| Milestone | M0–M3 done (one real paid IPN pending) · M4 done · **M5 (launch polish) ~90%** |
-| Sprint | 1–4 core complete; live production payments; worker; DB-driven routing; **console shell shipped** |
+| Milestone | M0–M3 **done** · M4 **partial** (mock verified, live paid IPN pending) · M5 **done** · M6 **done** (VM bench pending) · M7 **open** |
+| Sprint | 1–7 complete; live production payments wired; worker; DB-driven routing; console shell + profile; **admin user management**; **3D landing + motion**; docs complete (user guide, admin guide, release notes, UAT) |
 | Branch | `main` (trunk-based, PR per lane) |
 | Verified at | 2026-12-02, see §8 |
 | Billable traffic capable | **Yes** — chat/streaming debit the ledger, live NowPayments invoices create, public IPN verified; one real paid IPN still unproven |
 | Environment | local: postgres :54320, redis :63790, api :3000, `PAYMENTS_PROVIDER=nowpayments` + `ALLOW_LIVE_PAYMENTS=true`; prod: single 4 GB VM compose (ADR-0007), image verified |
 
 **Honest state:** the full path works end to end — signup → key → billed chat (JSON + SSE) →
-crypto top-up → admin adjustments → reconciliation → deployable container. What is missing is
-launch hardening: one real paid IPN, named public ingress, console polish, per-IP limits, tracing,
-and meeting the 80 ms overhead NFR (currently p97.5 174 ms locally).
+crypto top-up → admin adjustments → reconciliation → deployable container, with a complete console,
+a documented user guide, and admin tooling for users/pricing/catalog. What remains before launch is
+owner work, not code: pay a real invoice to prove the live IPN, stand up a named tunnel + DNS, ratify
+the default limits/margin, add a second live provider credential, and re-run `pnpm bench` on a quiet
+VM to publish the latency number (dev host p97.5 ≈ 13.6 ms at c=4, laptop variance ±40%).
 
 ---
 
@@ -71,6 +73,12 @@ worktrees.
 | Date | Item | Evidence |
 |---|---|---|
 | 2026-12-03 | Landing header: palette trigger removed on the home route (catalog/pricing keep it); nav reclaims the space, ⌘K still opens the palette | screenshots desktop/mobile |
+| 2026-12-03 | **Docs** closed every referenced-but-missing artifact: `docs/architecture/{hld,lld,domain-model,erd,threat-model}.md`, `docs/requirements/{epics,traceability}.md`, `docs/requirements/stories/`, `docs/operations/{raid,tech-debt}.md` | link check across `docs/` clean |
+| 2026-12-03 | **Docs** end-user guide `docs/14-user-guide.md`: quickstart, keys + scopes, crypto top-up, chat (JSON/SSE), embeddings, error-code table, rate-limit headers, playground, usage/CSV, ledger rules, profile & security, SDK, troubleshooting | index row + README + overview cross-links |
+| 2026-12-03 | **Docs** operator guide `docs/15-admin-guide.md`: access/guard rails, console tour, catalog/routing/pricing checklist, settings table, payments + reconciliation, user actions, health/SLO/bench, incident playbook, hard rules | index row + roadmap link |
+| 2026-12-03 | **Docs** release notes `docs/release/release-notes-v1.0.0.md` + UAT record `docs/release/uat-2026-12-03.md` (journeys, defects, evidence, sign-off) | roadmap milestone status column added |
+| 2026-12-03 | **Docs** overview/design refresh: product policy (no refunds/tax/KYC), console surface map, ADR-0009/0010/0011 recorded, p97.5 NFR wording, Vite SPA in the topology | `docs/01-overview.md`, `docs/05-design.md` |
+| 2026-12-03 | Landing header: palette trigger removed on the home route (catalog/pricing keep it); nav reclaims the space | screenshots desktop/mobile |
 | 2026-12-03 | Landing 3D: canvas lattice (Fibonacci sphere + orbit rings, perspective projection, depth shading, pointer parallax), pauses off-screen/hidden tab, reduced-motion static frame | 7 scene3d tests; CDP frames at 1.4 s / 2.6 s |
 | 2026-12-03 | Landing motion: staggered hero entrance + IntersectionObserver scroll reveal, all disabled under `prefers-reduced-motion` | screenshots light/dark/mobile/reduced-motion |
 | 2026-12-03 | Admin user management: migration `0005` (`disabled`, `disabled_reason`, `disabled_at`), directory + detail APIs, role/access mutations with audit, session revocation, balance adjustment | 460 tests; live disable → 401 |
@@ -296,6 +304,9 @@ integrator.
 | ~~S5-8~~ | Playground streaming + history | `done` (SSE streaming, browser-local history; rooms are post-launch) |
 | S5-9 | Models table view, benchmarks, pinned models | `partial` (table view done; no benchmark data source) |
 | S5-10 | Distributed tracing (spans) | `partial` (in-process span tree; no OTLP exporter) |
+| S5-11 | User + admin documentation, release notes, UAT record | `done` (`docs/14-user-guide.md`, `docs/15-admin-guide.md`, `docs/release/`) |
+| S5-12 | Admin platform user management (roles, disable/enable, session revoke, audited adjustment) | `done` (live-verified; audit rows confirmed) |
+| S5-13 | Landing 3D scene + motion with reduced-motion fallback | `done` (13 scene tests; CDP frames) |
 | ~~S5-7~~ | SDK types generated from the contract | `done` |
 
 ### Later / not v1
@@ -394,6 +405,8 @@ No engineering decision blocks the next lane. Only **owner actions** remain: pay
 
 | Command | Result | Date |
 |---|---|---|
+| Markdown link check | all relative `*.md` links across `docs/`, README and shared_memory resolve (only the footer-convention example in `index.md` is intentionally symbolic) | 2026-12-03 |
+| Docs set | `docs/14-user-guide.md`, `docs/15-admin-guide.md`, `docs/release/release-notes-v1.0.0.md`, `docs/release/uat-2026-12-03.md`; index/README/overview/design/roadmap cross-linked and footer chain verified | 2026-12-03 |
 | `pnpm typecheck` | 6/6 projects clean (config, contracts, db, auth, ledger, providers, api) | 2026-12-02 |
 | `pnpm test:coverage` | 467 passed / 467, 64 files; **93.2% stmts / 87.5% branches**, gate 85/80/80/85 | 2026-12-03 |
 | `pnpm bench` | mock path p97.5 13.6 ms at c=4 on the dev host; 429s excluded and reported; gate fails above `--max-p97` | 2026-12-03 |
