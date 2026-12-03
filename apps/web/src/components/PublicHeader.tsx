@@ -16,16 +16,6 @@ export function PublicHeader({
           <span className="brand-word">gateway</span>
         </a>
 
-        <nav className="topnav" aria-label="Primary">
-          <a href="#/models">Models</a>
-          <a href="#/pricing">Pricing</a>
-          <a href="/docs" target="_blank" rel="noreferrer">
-            Docs <span aria-hidden="true">↗</span>
-          </a>
-          <a href="#how">How it works</a>
-        </nav>
-
-        <div className="topbar-right">
           {onSearch && (
             <button
               type="button"
@@ -36,6 +26,17 @@ export function PublicHeader({
               <span aria-hidden="true">⌕</span> <span className="search-label">Search</span> <kbd>⌘K</kbd>
             </button>
           )}
+
+        <nav className="topnav" aria-label="Primary">
+          <a href="#/models">Models</a>
+          <a href="#/pricing">Pricing</a>
+          <a href="/docs" target="_blank" rel="noreferrer">
+            Docs <span aria-hidden="true">↗</span>
+          </a>
+          <a href="#how">How it works</a>
+        </nav>
+
+        <div className="topbar-right">
           {children}
           <a className="ghost button small" href="#/signin">
             Sign in

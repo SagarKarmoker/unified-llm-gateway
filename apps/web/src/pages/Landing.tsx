@@ -29,6 +29,7 @@ const STEPS = [
 export function LandingPage() {
   const models = useApi<{ data: PublicModel[] }>('/public/models');
   const preview = (models.data?.data ?? []).slice(0, 6);
+  const providers = [...new Set(preview.map((model) => model.provider.name))];
 
   return (
     <div className="landing">
@@ -54,20 +55,16 @@ export function LandingPage() {
           </div>
           <dl className="hero-stats">
             <div>
-              <dt>Endpoint</dt>
-              <dd className="mono">/v1</dd>
+              <dd>3</dd>
+              <dt>surfaces</dt>
             </div>
             <div>
-              <dt>Surfaces</dt>
-              <dd>Chat · Stream · Embeddings</dd>
+              <dd>1</dd>
+              <dt>endpoint</dt>
             </div>
             <div>
-              <dt>Billing</dt>
-              <dd>Per token, prepaid</dd>
-            </div>
-            <div>
-              <dt>Top-ups</dt>
-              <dd>Crypto</dd>
+              <dd>$0</dd>
+              <dt>monthly minimum</dt>
             </div>
           </dl>
         </div>
@@ -86,6 +83,17 @@ export function LandingPage() {
           <span className="orbit-chip chip-4">failover</span>
           <span className="orbit-chip chip-5">meter</span>
           <span className="orbit-chip chip-6">ledger</span>
+        </div>
+      </section>
+
+      <section className="provider-strip" aria-label="Compatible providers">
+        <span className="provider-strip-label">Compatible with</span>
+        <div className="provider-strip-list">
+          <span>OpenAI</span>
+          <span>Any OpenAI-compatible API</span>
+          {providers.map((name) => (
+            <span key={name}>{name}</span>
+          ))}
         </div>
       </section>
 

@@ -3,7 +3,6 @@ import {
   EmptyState,
   ErrorBox,
   Loading,
-  PageHeader,
   StatCard,
   TableWrap,
 } from '../components/ui';
@@ -29,21 +28,22 @@ export function PricingPage() {
 
   return (
     <div className="stack pricing-page">
-      <PageHeader
-        eyebrow="Pricing"
-        title="Pay per token. Nothing else."
-        description="Every alias is priced from provider cost plus the platform margin, and each request is settled from prepaid credit. No subscription, no seat fee, no card on file."
-        actions={
-          <>
-            <a className="button" href="#/models">
-              Browse models
-            </a>
-            <a className="button primary" href="#/signup">
-              Get an API key
-            </a>
-          </>
-        }
-      />
+      <section className="pricing-hero">
+        <span className="eyebrow">Pay as you go</span>
+        <h1>Pricing</h1>
+        <p className="pricing-hero-sub">
+          Every alias is priced from provider cost plus the platform margin, and each request is
+          settled from prepaid credit. No subscription, no seat fee, no card on file.
+        </p>
+        <div className="pricing-hero-actions">
+          <a className="button primary" href="#/signup">
+            Get an API key
+          </a>
+          <a className="button" href="#/models">
+            Browse models
+          </a>
+        </div>
+      </section>
 
       <section className="grid" aria-label="Billing essentials">
         <StatCard label="Billing unit" value="Per token" hint="Prompt and completion tokens, counted per request." />
