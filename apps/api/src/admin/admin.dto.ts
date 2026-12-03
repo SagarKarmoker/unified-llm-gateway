@@ -1,6 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import {
   IsBoolean,
+  IsNotEmpty,
   IsIn,
   IsInt,
   IsOptional,
@@ -260,4 +262,47 @@ export class ReapHoldsDto {
   @Min(1)
   @Max(35_791)
   olderThanMinutes?: number;
+}
+
+
+export class ListUsersQueryDto {
+  @ApiPropertyOptional({ description: 'Match name or email (case-insensitive)' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  query?: string;
+
+  @ApiPropertyOptional({ default: 25, maximum: 100 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit?: number;
+
+  @ApiPropertyOptional({ default: 0 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  offset?: number;
+}
+
+export class UpdateUserDto {
+  @ApiPropertyOptional({ enum: ['user', 'admin'] })
+  @IsOptional()
+  @IsIn(['user', 'admin'])
+  role?: 'user' | 'admin';
+
+  @ApiPropertyOptional({ description: 'Disable or re-enable console and API access' })
+  @IsOptional()
+  @IsBoolean()
+  disabled?: boolean;
+
+  @ApiPropertyOptional({ description: 'Shown to the operator in the audit log', maximum: 280 })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(280)
+  reason?: string;
 }

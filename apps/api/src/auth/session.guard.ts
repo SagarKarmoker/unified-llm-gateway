@@ -5,7 +5,13 @@ import { SessionUnauthorizedError } from '../common/session-error';
 import type { Request } from 'express';
 
 export interface SessionContext {
-  user: { id: string; email: string; name: string; role?: string | null };
+  user: {
+    id: string;
+    email: string;
+    name: string;
+    role?: string | null;
+    disabled?: boolean | null;
+  };
   session: { id: string; expiresAt: Date };
 }
 
@@ -20,6 +26,12 @@ export class SessionGuard implements CanActivate {
     if (!session) {
       throw new SessionUnauthorizedError('Sign in required: session missing or expired', {
         hint: 'POST /api/auth/sign-in/email and retry with the session cookie',
+      });
+    }
+
+    if (session.user.disabled) {
+      throw new SessionUnauthorizedError('This account has been disabled by an administrator', {
+        hint: 'Contact the platform owner if you believe this is a mistake',
       });
     }
 

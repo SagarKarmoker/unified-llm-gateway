@@ -19,6 +19,8 @@ export class AdminService {
   constructor(
     private readonly db: { pool: SqlClient },
     private readonly ledger: LedgerPort,
+    /** Optional so unit tests and older wiring keep working; production passes the key service. */
+    private readonly keys?: { invalidateUser(userId: string): void },
   ) {}
 
   async overview() {
@@ -278,6 +280,272 @@ export class AdminService {
       },
     };
   }
+
+  /**
+   * Operator view of platform users: identity, role, access state, balance and activity in one
+   * row. Balances come from the ledger account (never recomputed from entries) and the money
+   * fields stay strings end-to-end.
+   */
+  async listUsers(input: { query?: string; limit?: number; offset?: number } = {}) {
+    const limit = Math.min(Math.max(input.limit ?? 25, 1), 100);
+    const offset = Math.max(input.offset ?? 0, 0);
+    const term = (input.query ?? '').trim();
+    const hasTerm = term.length > 0;
+    // Escape LIKE wildcards so a user search cannot turn into a scan-everything pattern.
+    const pattern = `%${term.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+    const where = hasTerm ? 'WHERE (u.name ILIKE $1 OR u.email ILIKE $1)' : '';
+    const filter = hasTerm ? [pattern] : [];
+
+    const rows = await this.db.pool.query(
+      `SELECT u.id, u.name, u.email, u.role, u.disabled, u.disabled_reason, u.disabled_at,
+              u.created_at,
+              COALESCE(a.available_micro, 0) AS available_micro,
+              COALESCE(a.reserved_micro, 0) AS reserved_micro,
+              COALESCE(k.active_keys, 0) AS active_keys,
+              COALESCE(us.requests, 0) AS requests,
+              COALESCE(us.charged_micro, 0) AS charged_micro,
+              s.last_seen_at
+         FROM "user" u
+         LEFT JOIN ledger_accounts a ON a.user_id = u.id
+         LEFT JOIN LATERAL (
+           SELECT COUNT(*)::int AS active_keys FROM api_keys k
+            WHERE k.user_id = u.id AND k.revoked_at IS NULL
+         ) k ON true
+         LEFT JOIN LATERAL (
+           SELECT COUNT(*)::int AS requests, COALESCE(SUM(price_micro), 0) AS charged_micro
+             FROM usage_records ur WHERE ur.user_id = u.id
+         ) us ON true
+         LEFT JOIN LATERAL (
+           SELECT MAX(created_at) AS last_seen_at FROM session s WHERE s.user_id = u.id
+         ) s ON true
+         ${where}
+         ORDER BY u.created_at DESC
+         LIMIT $${filter.length + 1} OFFSET $${filter.length + 2}`,
+      [...filter, limit, offset],
+    );
+
+    const total = await this.db.pool.query(
+      `SELECT COUNT(*)::int AS count FROM "user" u ${where}`,
+      filter,
+    );
+
+    return {
+      data: rows.rows.map(mapUserRow),
+      total: total.rows[0].count as number,
+      limit,
+      offset,
+    };
+  }
+
+  async userDetail(userId: string) {
+    const result = await this.db.pool.query(
+      `SELECT u.id, u.name, u.email, u.role, u.disabled, u.disabled_reason, u.disabled_at,
+              u.created_at,
+              COALESCE(a.available_micro, 0) AS available_micro,
+              COALESCE(a.reserved_micro, 0) AS reserved_micro,
+              COALESCE(k.active_keys, 0) AS active_keys,
+              COALESCE(us.requests, 0) AS requests,
+              COALESCE(us.charged_micro, 0) AS charged_micro,
+              s.last_seen_at
+         FROM "user" u
+         LEFT JOIN ledger_accounts a ON a.user_id = u.id
+         LEFT JOIN LATERAL (
+           SELECT COUNT(*)::int AS active_keys FROM api_keys k
+            WHERE k.user_id = u.id AND k.revoked_at IS NULL
+         ) k ON true
+         LEFT JOIN LATERAL (
+           SELECT COUNT(*)::int AS requests, COALESCE(SUM(price_micro), 0) AS charged_micro
+             FROM usage_records ur WHERE ur.user_id = u.id
+         ) us ON true
+         LEFT JOIN LATERAL (
+           SELECT MAX(created_at) AS last_seen_at FROM session s WHERE s.user_id = u.id
+         ) s ON true
+        WHERE u.id = $1`,
+      [userId],
+    );
+    const row = result.rows[0];
+    if (!row) throw new GatewayError('invalid_request', 'Unknown user', { userId });
+
+    const [sessions, keys, usage] = await Promise.all([
+      this.db.pool.query(
+        `SELECT id, ip_address, user_agent, created_at, expires_at
+           FROM session WHERE user_id = $1 ORDER BY created_at DESC LIMIT 20`,
+        [userId],
+      ),
+      this.db.pool.query(
+        `SELECT id, name, prefix, scopes, created_at, last_used_at, revoked_at
+           FROM api_keys WHERE user_id = $1 ORDER BY created_at DESC LIMIT 20`,
+        [userId],
+      ),
+      this.db.pool.query(
+        `SELECT request_id, model, provider, prompt_tokens, completion_tokens, price_micro, created_at
+           FROM usage_records WHERE user_id = $1 ORDER BY created_at DESC LIMIT 10`,
+        [userId],
+      ),
+    ]);
+
+    return {
+      user: mapUserRow(row),
+      sessions: sessions.rows.map((session) => ({
+        id: session.id,
+        ipAddress: session.ip_address,
+        userAgent: session.user_agent,
+        createdAt: session.created_at,
+        expiresAt: session.expires_at,
+      })),
+      keys: keys.rows.map((key) => ({
+        id: key.id,
+        name: key.name,
+        prefix: key.prefix,
+        scopes: key.scopes,
+        createdAt: key.created_at,
+        lastUsedAt: key.last_used_at,
+        revokedAt: key.revoked_at,
+      })),
+      usage: usage.rows.map((record) => ({
+        requestId: record.request_id,
+        model: record.model,
+        provider: record.provider,
+        promptTokens: record.prompt_tokens,
+        completionTokens: record.completion_tokens,
+        priceMicro: String(record.price_micro),
+        createdAt: record.created_at,
+      })),
+    };
+  }
+
+  /**
+   * Role and access changes. Guard rails: an admin cannot disable or demote themselves, and the
+   * platform can never end up with zero enabled admins. Disabling keeps the session rows (the
+   * session guard rejects them with a clear "disabled" message, and re-enabling restores access)
+   * but evicts cached API-key verifications so keys stop spending immediately.
+   */
+  async updateUser(
+    actorId: string,
+    userId: string,
+    input: { role?: 'user' | 'admin'; disabled?: boolean; reason?: string },
+  ) {
+    const current = await this.db.pool.query(
+      `SELECT id, role, disabled, disabled_reason FROM "user" WHERE id = $1`,
+      [userId],
+    );
+    if (current.rows.length === 0) {
+      throw new GatewayError('invalid_request', 'Unknown user', { userId });
+    }
+    const before = current.rows[0] as {
+      id: string;
+      role: string | null;
+      disabled: boolean;
+      disabled_reason: string | null;
+    };
+
+    const nextRole = input.role ?? (before.role === 'admin' ? 'admin' : 'user');
+    const nextDisabled = input.disabled ?? before.disabled;
+    if (nextRole === (before.role ?? 'user') && nextDisabled === before.disabled) {
+      return { user: (await this.userDetail(userId)).user, changed: false };
+    }
+    if (userId === actorId && (nextDisabled || nextRole !== 'admin')) {
+      throw new GatewayError(
+        'invalid_request',
+        'You cannot disable or demote your own account; ask another admin',
+      );
+    }
+
+    const losesAdmin = before.role === 'admin' && (nextRole !== 'admin' || nextDisabled);
+    if (losesAdmin) {
+      const others = await this.db.pool.query(
+        `SELECT COUNT(*)::int AS count FROM "user"
+          WHERE role = 'admin' AND disabled = false AND id <> $1`,
+        [userId],
+      );
+      if ((others.rows[0].count as number) === 0) {
+        throw new GatewayError(
+          'invalid_request',
+          'At least one enabled admin must remain on the platform',
+        );
+      }
+    }
+
+    const reason = input.reason?.trim() || (nextDisabled ? 'Disabled by administrator' : null);
+    const updated = await this.db.pool.query(
+      `UPDATE "user"
+          SET role = $2,
+              disabled = $3,
+              disabled_reason = $4,
+              disabled_at = CASE WHEN $3 THEN now() ELSE NULL END
+        WHERE id = $1
+        RETURNING id, name, email, role, disabled, disabled_reason, disabled_at, created_at`,
+      [userId, nextRole, nextDisabled, nextDisabled ? reason : null],
+    );
+
+    if (nextDisabled) {
+      // Sessions stay for a clear error message on re-use; access itself is blocked by the guard.
+      this.keys?.invalidateUser(userId);
+    }
+
+    await this.db.pool.query(
+      `INSERT INTO audit_log (id, actor_id, action, target, metadata)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [
+        `audit_${randomUUID()}`,
+        actorId,
+        'admin.user.update',
+        userId,
+        JSON.stringify({
+          role: { from: before.role, to: nextRole },
+          disabled: { from: before.disabled, to: nextDisabled },
+          reason,
+        }),
+      ],
+    );
+
+    const detail = await this.userDetail(userId);
+    return { user: detail.user, changed: true, updatedAt: updated.rows[0].created_at };
+  }
+
+  /** Force sign-out: every browser and script loses its cookie; API keys are unaffected. */
+  async revokeUserSessions(actorId: string, userId: string) {
+    const user = await this.db.pool.query(`SELECT 1 FROM "user" WHERE id = $1`, [userId]);
+    if (user.rows.length === 0) throw new GatewayError('invalid_request', 'Unknown user', { userId });
+
+    const deleted = await this.db.pool.query(
+      `DELETE FROM session WHERE user_id = $1 RETURNING id`,
+      [userId],
+    );
+    this.keys?.invalidateUser(userId);
+    await this.db.pool.query(
+      `INSERT INTO audit_log (id, actor_id, action, target, metadata) VALUES ($1, $2, $3, $4, $5)`,
+      [
+        `audit_${randomUUID()}`,
+        actorId,
+        'admin.user.sessions_revoke',
+        userId,
+        JSON.stringify({ revoked: deleted.rowCount }),
+      ],
+    );
+    return { revoked: deleted.rowCount ?? 0 };
+  }
+}
+
+function mapUserRow(row: any) {
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    role: row.role ?? 'user',
+    disabled: Boolean(row.disabled),
+    disabledReason: row.disabled_reason ?? null,
+    disabledAt: row.disabled_at ?? null,
+    createdAt: row.created_at,
+    balance: {
+      availableMicro: String(row.available_micro ?? '0'),
+      reservedMicro: String(row.reserved_micro ?? '0'),
+    },
+    activeKeys: Number(row.active_keys ?? 0),
+    requests: Number(row.requests ?? 0),
+    chargedMicro: String(row.charged_micro ?? '0'),
+    lastSeenAt: row.last_seen_at ?? null,
+  };
 }
 
 function mapProvider(row: any) {

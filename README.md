@@ -91,7 +91,8 @@ model catalog at `#/models` (with model detail pages), a public price list at `#
 signed-in workspace. The workspace uses a persistent left sidebar (workspace + admin groups, credit,
 account) with a slim contextual header; it covers overview, playground with streaming replies and
 local chat history, models with a sortable table view, keys, credits, usage with CSV export,
-profile & security (display name, password, active sessions) and the admin surfaces. ⌘K opens search;
+profile & security (display name, password, active sessions) and the admin surfaces (users,
+settings, providers, catalog, reconciliation). ⌘K opens search;
 the theme toggle lives in the sidebar (public header when signed out).
 The design language and the reference notes for it live in `docs/design/reference-notes.md`.
 
@@ -124,7 +125,7 @@ rate limits are admin-editable at `/admin/settings`; per-model pricing is append
 | ops | `GET /healthz`, `GET /readyz`, `GET /metrics` | none (`/metrics` should be network-restricted) |
 | identity | `/api/auth/*` (sign-up, sign-in, get-session, sign-out) | Better Auth |
 | console | `GET /console/me`, `GET/POST /console/keys`, `DELETE /console/keys/:id`, `GET /console/usage` (paged/filtered), `GET /console/usage/daily`, `GET /console/invoices`, `POST /console/chat/completions` (playground, billed, `stream=true` SSE) | session cookie |
-| admin | `GET/PUT /admin/settings`, `POST /admin/registry/reload`, `GET /admin/overview`, provider/model CRUD, `POST /admin/models/:id/routes`, `DELETE /admin/models/:id/routes/:providerId`, `GET /admin/models/:id/pricing`, `POST /admin/pricing`, `GET /admin/users/:id/ledger`, `POST /admin/users/:id/adjustments`, `POST /admin/holds/reap`, `GET /admin/reconciliation` | session cookie + `admin` role |
+| admin | `GET /admin/users`, `GET/PATCH /admin/users/:id`, `POST /admin/users/:id/sessions/revoke`, `GET/PUT /admin/settings`, `POST /admin/registry/reload`, `GET /admin/overview`, provider/model CRUD, `POST /admin/models/:id/routes`, `DELETE /admin/models/:id/routes/:providerId`, `GET /admin/models/:id/pricing`, `POST /admin/pricing`, `GET /admin/users/:id/ledger`, `POST /admin/users/:id/adjustments`, `POST /admin/holds/reap`, `GET /admin/reconciliation` | session cookie + `admin` role |
 | payments | `POST /payments/intents`, `POST /payments/nowpayments/ipn` (raw body, HMAC-SHA512) | session / provider signature |
 | public | `GET /public/models` (catalog with list prices) | none (rate limited by IP) |
 | public | `GET /v1/models`, `GET /v1/credits/balance` | bearer API key + scope |

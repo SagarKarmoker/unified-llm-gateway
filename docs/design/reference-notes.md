@@ -79,6 +79,9 @@ is drawn in CSS rather than copying their illustration.
 - **Usage CSV export**: exports exactly the filtered rows on screen (RFC 4180 quoting).
 - **Console shell**: persistent left sidebar (workspace/admin groups, available credit, account),
   slim contextual header (page crumb, ⌘K search, docs), and a mobile drawer with backdrop + Escape.
+- **Admin · Users** (`#/admin/users`): searchable directory (role, status, balance, requests, keys,
+  last seen), and an account panel with role changes, disable/enable with an audit reason, forced
+  session revocation, credit adjustment, recent usage and ledger entries.
 - **Profile & security** (`#/profile`): display name, read-only login email, password change with
   session revocation, and a list of active sessions with per-session revoke.
 - Admin provider health auto-refreshes every 30 s while the tab is visible.

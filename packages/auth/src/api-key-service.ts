@@ -102,6 +102,16 @@ export class ApiKeyService {
     return revoked;
   }
 
+  /**
+   * Drop every cached verification for one user. Called when an admin disables an account, so a
+   * key verified moments before the change cannot keep spending for the rest of the cache window.
+   */
+  invalidateUser(userId: string): void {
+    for (const [cacheKey, entry] of this.cache) {
+      if (entry.value.userId === userId) this.cache.delete(cacheKey);
+    }
+  }
+
   async verify(secret: string): Promise<VerifiedApiKey | null> {
     if (!looksLikeApiKey(secret)) return null;
 
@@ -113,11 +123,14 @@ export class ApiKeyService {
     const prefix = displayPrefix(secret);
 
     const result = await this.db.query(
-      `SELECT id, user_id, key_hash, scopes, revoked_at FROM api_keys WHERE prefix = $1`,
+      `SELECT k.id, k.user_id, k.key_hash, k.scopes, k.revoked_at, u.disabled
+         FROM api_keys k
+         JOIN "user" u ON u.id = k.user_id
+        WHERE k.prefix = $1`,
       [prefix],
     );
     const row = result.rows[0];
-    if (!row || row.revoked_at) return null;
+    if (!row || row.revoked_at || row.disabled) return null;
     if (!(await verifyApiKey(secret, row.key_hash))) return null;
 
     // Best-effort telemetry; never block a request on it.

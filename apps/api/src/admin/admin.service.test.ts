@@ -16,9 +16,13 @@ if (!url) {
 } else {
   const pool = new Pool({ connectionString: url, max: 5 });
   const ledger = new PostgresLedger(pool as unknown as SqlPool);
-  const admin = new AdminService({ pool }, ledger);
+  const invalidated: string[] = [];
+  const admin = new AdminService({ pool }, ledger, {
+    invalidateUser: (userId) => invalidated.push(userId),
+  });
 
   const createdProviders: string[] = [];
+  const createdUsers: string[] = [];
 
   async function createUser(): Promise<string> {
     const userId = `user_${randomUUID()}`;
@@ -26,6 +30,7 @@ if (!url) {
       `INSERT INTO "user" (id, name, email, email_verified) VALUES ($1, $2, $3, false)`,
       [userId, 'Admin Test', `${userId}@test.local`],
     );
+    createdUsers.push(userId);
     return userId;
   }
 
@@ -33,6 +38,9 @@ if (!url) {
     // Providers cascade models and pricing rules; keep the shared catalog clean.
     if (createdProviders.length) {
       await pool.query(`DELETE FROM providers WHERE id = ANY($1::text[])`, [createdProviders]);
+    }
+    if (createdUsers.length) {
+      await pool.query(`DELETE FROM "user" WHERE id = ANY($1::text[])`, [createdUsers]);
     }
     await pool.end();
   });
@@ -159,6 +167,115 @@ if (!url) {
       const overview = await admin.overview();
       expect(overview.users).toBeGreaterThan(0);
       expect(Number(overview.chargedMicro)).toBeGreaterThanOrEqual(0);
+    });
+
+    it('lists users with balance, activity and a working search', async () => {
+      const userId = await createUser();
+      const adminId = await createUser();
+      await admin.adjust(adminId, userId, { amountMicro: '4200', reason: 'seed' });
+
+      const page = await admin.listUsers({ query: userId });
+      expect(page.total).toBe(1);
+      expect(page.data[0]).toMatchObject({
+        id: userId,
+        role: 'user',
+        disabled: false,
+        activeKeys: 0,
+        balance: { availableMicro: '4200' },
+      });
+      expect(page.data[0]!.chargedMicro).toBe('0');
+    });
+
+    it('disables an account, evicts key cache and audits', async () => {
+      const userId = await createUser();
+      const actorId = await createUser();
+      await pool.query(`UPDATE "user" SET role = 'admin' WHERE id = $1`, [actorId]);
+      await pool.query(
+        `INSERT INTO session (id, expires_at, token, user_id, created_at, updated_at)
+         VALUES ($1, now() + interval '1 day', $2, $3, now(), now())`,
+        [`sess_${userId}`, `tok_${userId}`, userId],
+      );
+
+      const result = await admin.updateUser(actorId, userId, {
+        disabled: true,
+        reason: 'chargeback investigation',
+      });
+      expect(result.changed).toBe(true);
+      expect(result.user).toMatchObject({ disabled: true, disabledReason: 'chargeback investigation' });
+
+      // Sessions are kept so the guard can say "disabled" instead of "session expired".
+      const sessions = await pool.query(`SELECT id FROM session WHERE user_id = $1`, [userId]);
+      expect(sessions.rows).toHaveLength(1);
+      expect(invalidated).toContain(userId);
+
+      const audit = await pool.query(
+        `SELECT metadata FROM audit_log WHERE action = 'admin.user.update' AND target = $1
+          ORDER BY created_at DESC LIMIT 1`,
+        [userId],
+      );
+      expect(audit.rows[0]?.metadata).toMatchObject({ disabled: { to: true } });
+
+      const enabled = await admin.updateUser(actorId, userId, { disabled: false });
+      expect(enabled.user.disabled).toBe(false);
+    });
+
+    it('refuses to disable or demote the acting admin', async () => {
+      const actorId = await createUser();
+      await pool.query(`UPDATE "user" SET role = 'admin' WHERE id = $1`, [actorId]);
+
+      await expect(admin.updateUser(actorId, actorId, { disabled: true })).rejects.toThrow(
+        /cannot disable or demote your own account/i,
+      );
+      await expect(admin.updateUser(actorId, actorId, { role: 'user' })).rejects.toThrow(
+        /cannot disable or demote your own account/i,
+      );
+    });
+
+    it('never removes the last enabled admin', async () => {
+      const lastAdmin = await createUser();
+      const actor = await createUser();
+      await pool.query(`UPDATE "user" SET role = 'admin' WHERE id = $1`, [lastAdmin]);
+      // Temporarily park the other admins so "last admin" is provable, then restore them even if
+      // an assertion fails. The shared dev database must not lose its owner account.
+      const parked = await pool.query(
+        `SELECT id FROM "user" WHERE role = 'admin' AND id <> $1`,
+        [lastAdmin],
+      );
+      const parkedIds: string[] = parked.rows.map((row) => row.id);
+      await pool.query(`UPDATE "user" SET role = 'user' WHERE id = ANY($1::text[])`, [parkedIds]);
+
+      try {
+        await expect(admin.updateUser(actor, lastAdmin, { role: 'user' })).rejects.toThrow(
+          /at least one enabled admin/i,
+        );
+        await expect(admin.updateUser(actor, lastAdmin, { disabled: true })).rejects.toThrow(
+          /at least one enabled admin/i,
+        );
+      } finally {
+        if (parkedIds.length > 0) {
+          await pool.query(`UPDATE "user" SET role = 'admin' WHERE id = ANY($1::text[])`, [
+            parkedIds,
+          ]);
+        }
+      }
+    });
+
+    it('promotes a user and revokes their sessions on demand', async () => {
+      const userId = await createUser();
+      const actorId = await createUser();
+      await pool.query(`UPDATE "user" SET role = 'admin' WHERE id = $1`, [actorId]);
+      await pool.query(
+        `INSERT INTO session (id, expires_at, token, user_id, created_at, updated_at)
+         VALUES ($1, now() + interval '1 day', $2, $3, now(), now())`,
+        [`sess_${userId}`, `tok_${userId}`, userId],
+      );
+
+      const promoted = await admin.updateUser(actorId, userId, { role: 'admin' });
+      expect(promoted.user.role).toBe('admin');
+
+      const revoked = await admin.revokeUserSessions(actorId, userId);
+      expect(revoked.revoked).toBe(1);
+      expect((await admin.userDetail(userId)).sessions).toHaveLength(0);
     });
   });
 }

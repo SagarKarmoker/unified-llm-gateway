@@ -33,6 +33,14 @@ function createAuth() {
           defaultValue: 'user',
           input: false,
         },
+        // Set by the admin surface only; the session payload carries it so guards can reject
+        // a disabled account without a per-request query.
+        disabled: {
+          type: 'boolean',
+          required: false,
+          defaultValue: false,
+          input: false,
+        },
       },
     },
     session: {

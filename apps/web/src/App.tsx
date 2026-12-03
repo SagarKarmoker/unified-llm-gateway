@@ -23,6 +23,7 @@ import { AdminCatalogPage } from './pages/admin/Catalog';
 import { AdminProvidersPage } from './pages/admin/Providers';
 import { AdminReconciliationPage } from './pages/admin/Reconciliation';
 import { AdminSettingsPage } from './pages/admin/Settings';
+import { AdminUsersPage } from './pages/admin/Users';
 import { useApi } from './hooks/useApi';
 import type { Me, PublicModel } from './types';
 
@@ -353,6 +354,8 @@ function renderRoute(route: Route, me: Me, onRefreshSession: () => Promise<void>
       return <UsagePage />;
     case 'pricing':
       return <PricingPage />;
+    case 'admin/users':
+      return <AdminUsersPage />;
     case 'admin/settings':
       return <AdminSettingsPage />;
     case 'admin/providers':

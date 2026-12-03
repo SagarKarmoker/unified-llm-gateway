@@ -143,6 +143,22 @@ production unless you are actively investigating latency.
 
 ---
 
+### User access control
+
+Admins manage platform accounts at `#/admin/users`. The API is `GET /admin/users` (search by name or
+email, paged), `GET /admin/users/:id` (sessions, keys, recent usage), `PATCH /admin/users/:id`
+(`role`, `disabled`, `reason`) and `POST /admin/users/:id/sessions/revoke`.
+
+- Disabling blocks console sessions (the session guard returns `unauthorized` with a "disabled"
+  message), rejects API keys on verification, and evicts the per-key verification cache so access
+  stops within the request. Sessions and keys are kept so access can be restored.
+- Every change writes an `admin.user.update` / `admin.user.sessions_revoke` audit row with the actor
+  and the reason.
+- Guard rails: an admin cannot disable or demote themselves, and the last enabled admin cannot be
+  removed or disabled.
+- `GET /admin/users/:id/adjustments` remains the money mutation; balances in the directory come from
+  `ledger_accounts`, never a cached counter.
+
 ## 3. Runbooks
 
 `docs/operations/runbooks/`:

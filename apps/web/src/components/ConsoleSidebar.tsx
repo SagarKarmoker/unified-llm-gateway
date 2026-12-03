@@ -20,6 +20,7 @@ export const WORKSPACE_NAV: readonly SidebarItem[] = [
 ] as const;
 
 export const ADMIN_NAV: readonly SidebarItem[] = [
+  { route: 'admin/users', label: 'Users', icon: 'user' },
   { route: 'admin/settings', label: 'Settings', icon: 'sliders' },
   { route: 'admin/providers', label: 'Providers', icon: 'server' },
   { route: 'admin/models', label: 'Catalog', icon: 'layers' },

@@ -32,6 +32,20 @@ describe('SessionGuard', () => {
   });
 
   // TD-6: a missing cookie is not an API-key failure, and the wire format says so.
+  it('rejects a disabled account even with a valid cookie', async () => {
+    mocks.getSession.mockResolvedValueOnce({
+      ...session,
+      user: { ...session.user, disabled: true },
+    });
+
+    const failure = await new SessionGuard()
+      .canActivate(contextFor({ cookie: 'better-auth.session_token=abc' }))
+      .catch((error: unknown) => error);
+
+    expect(failure).toMatchObject({ code: 'unauthorized', httpStatus: 401 });
+    expect((failure as Error).message).toMatch(/disabled/i);
+  });
+
   it('rejects a missing session as unauthorized, not invalid_api_key', async () => {
     mocks.getSession.mockResolvedValueOnce(null);
 

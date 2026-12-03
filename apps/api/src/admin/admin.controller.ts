@@ -9,6 +9,7 @@ import {
   Patch,
   Post,
   Put,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -24,6 +25,8 @@ import {
   UpdateProviderDto,
   UpsertProviderDto,
   ReapHoldsDto,
+  ListUsersQueryDto,
+  UpdateUserDto,
 } from './admin.dto';
 import { AdminService } from './admin.service';
 import { RateLimitBucket, RateLimitGuard } from '../ratelimit/rate-limit.guard';
@@ -225,6 +228,35 @@ export class AdminController {
   @ApiOperation({ summary: 'Read-only comparison of stored events against provider status' })
   reconcileProvider() {
     return this.providerReconciliation.run();
+  }
+
+  @Get('users')
+  @ApiOperation({ summary: 'Platform users with balance, activity and access state' })
+  users(@Query() query: ListUsersQueryDto) {
+    return this.admin.listUsers(query);
+  }
+
+  @Get('users/:id')
+  @ApiOperation({ summary: 'One user with sessions, keys and recent usage' })
+  user(@Param('id') id: string) {
+    return this.admin.userDetail(id);
+  }
+
+  @Patch('users/:id')
+  @ApiOperation({ summary: 'Change a user role or disable/re-enable access' })
+  updateUser(
+    @Req() request: AdminContext,
+    @Param('id') id: string,
+    @Body() body: UpdateUserDto,
+  ) {
+    return this.admin.updateUser(request.user.id, id, body);
+  }
+
+  @Post('users/:id/sessions/revoke')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Sign a user out everywhere (cookies only; API keys unaffected)' })
+  revokeSessions(@Req() request: AdminContext, @Param('id') id: string) {
+    return this.admin.revokeUserSessions(request.user.id, id);
   }
 
   @Get('users/:id/ledger')

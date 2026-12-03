@@ -28,6 +28,7 @@ import { AdminService } from './admin/admin.service';
 import { HoldReaper, ProviderReconciliationService, ReconciliationService } from '@gateway/ops';
 import { ProviderCatalogLoader, ProviderRegistryHolder } from './providers/catalog-loader';
 import {
+  API_KEYS,
   APP_ENV,
   DB_CLIENT,
   GATEWAY_SERVICE,
@@ -134,8 +135,12 @@ import type { LedgerPort } from '@gateway/ledger';
     },
     {
       provide: AdminService,
-      useFactory: (client: { pool: unknown }, ledger: LedgerPort) => new AdminService(client as never, ledger),
-      inject: [DB_CLIENT, LEDGER],
+      useFactory: (
+        client: { pool: unknown },
+        ledger: LedgerPort,
+        keys: { invalidateUser(userId: string): void },
+      ) => new AdminService(client as never, ledger, keys),
+      inject: [DB_CLIENT, LEDGER, API_KEYS],
     },
     {
       provide: GATEWAY_SERVICE,
