@@ -15,6 +15,7 @@ import { AppModule } from './app.module';
 import { SettingsService } from './admin/settings.service';
 import { GatewayExceptionFilter } from './common/gateway-exception.filter';
 import { httpObservability } from './observability/http-observability';
+import { httpSpans, instrumentBodyParse } from './observability/http-spans';
 import {
   ipRateLimit,
   isLoopback,
@@ -29,6 +30,9 @@ async function bootstrap(): Promise<void> {
   // Order matters: observe first (so throttled requests are logged and counted), then the
   // per-IP limit before body parsing/auth, so a flood costs a Redis call and nothing else.
   app.use(httpObservability(logger));
+  // Span context for the request: root `http` span + cheap stage spans. The per-request
+  // `http_spans` log line is opt-in (TRACE_SPANS=true) so production stays quiet by default.
+  app.use(httpSpans(logger, { traceSpans: process.env.TRACE_SPANS === 'true' }));
   const ipRedis = new RedisConnection(env.REDIS_URL);
   const ipLimiter = new RedisTokenBucket(ipRedis.client, (error: unknown) =>
     console.error('ip_rate_limit_redis_error', error),
@@ -69,7 +73,7 @@ async function bootstrap(): Promise<void> {
   app.use('/api/auth', toNodeHandler(auth) as unknown as RequestHandler);
   // IPN handlers need the untouched body for signature verification.
   app.use('/payments/nowpayments/ipn', express.raw({ type: '*/*', limit: '1mb' }));
-  app.use(express.json({ limit: '1mb' }));
+  app.use(instrumentBodyParse(express.json({ limit: '1mb' })));
 
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
   app.useGlobalFilters(new GatewayExceptionFilter());
