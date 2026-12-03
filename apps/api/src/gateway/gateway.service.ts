@@ -7,7 +7,7 @@ import {
   type NormalizedCompletion,
   type TokenUsage,
 } from '@gateway/contracts';
-import { InsufficientFundsError, InvalidHoldError, type LedgerPort } from '@gateway/ledger';
+import { InsufficientFundsError, InvalidHoldError, type ChargePort, type LedgerPort } from '@gateway/ledger';
 import type { SqlClient } from '@gateway/ledger';
 import { metrics } from '@gateway/observability';
 import {
@@ -68,6 +68,18 @@ export interface EmbeddingResult {
   readonly provider: string;
 }
 
+/** What one billable request cost, what was collected and what could not be collected. */
+export interface BillingOutcome {
+  /** Provider cost before margin. */
+  readonly costMicro: bigint;
+  /** Cost + margin: the full price of the request, always recorded in `usage_records`. */
+  readonly priceMicro: bigint;
+  /** Actually debited (hold settlement + collected overage). */
+  readonly chargedMicro: bigint;
+  /** `priceMicro - chargedMicro` when the balance could not cover the overage; flags review. */
+  readonly shortfallMicro: bigint;
+}
+
 /** A provider that can embed: `LlmProvider` plus the optional embeddings port. */
 type EmbeddingProvider = LlmProvider & EmbeddingsPort;
 
@@ -91,14 +103,19 @@ export function estimateEmbedPromptTokens(request: EmbeddingRequest): number {
 /**
  * One billable request:
  *   duplicate check → candidate providers → hold → call (failover before first token)
- *   → settle → usage record → audit.
+ *   → settle → overage charge → usage record → audit.
  *
- * Money invariants: exactly one hold per request id, at most one charge, and a release when
- * nothing was delivered.
+ * Money invariants: exactly one hold per request id, at most one charge per request id, no negative
+ * balance, and a release when nothing was delivered.
+ *
+ * TD-7 overage policy (see `billRequest`): a hold is an estimate. When the settled price exceeds
+ * it, the hold is settled in full and the difference is charged separately. If the balance cannot
+ * cover the difference the affordable part is charged, the request still succeeds (the provider
+ * was already paid), and the uncollected remainder is flagged in the audit row for review.
  */
 export class GatewayService {
   constructor(
-    private readonly ledger: LedgerPort,
+    private readonly ledger: LedgerPort & Partial<ChargePort>,
     private readonly registry: ProviderResolver,
     private readonly db: SqlClientProvider,
     private readonly marginBps: number,
@@ -326,7 +343,8 @@ export class GatewayService {
     hold: { id: string; amountMicro: bigint },
     aborted: boolean,
   ): Promise<CompletionResult> {
-    const charge = await this.charge({
+    const charge = await this.billRequest({
+      userId: input.userId,
       provider,
       modelId: input.request.model,
       usage: completion.usage,
@@ -370,7 +388,8 @@ export class GatewayService {
       promptTokens: embedding.usage.promptTokens,
       completionTokens: 0,
     };
-    const charge = await this.charge({
+    const charge = await this.billRequest({
+      userId: input.userId,
       provider,
       modelId: input.request.model,
       usage,
@@ -403,24 +422,38 @@ export class GatewayService {
   }
 
   /**
-   * Prices the usage, caps the charge at the reserved amount, settles the hold and emits the
-   * metrics every billable request shares. Never charges more than was held.
+   * Settles the hold and collects any overage (TD-7).
+   *
+   * The old behaviour capped the charge at the hold, so an underestimated hold (short `max_tokens`,
+   * a model that bills more than the estimate, a longer reply than budgeted) silently gave credit
+   * away. Now:
+   *   1. settle the hold for the part of the price it covers (releasing the rest if it over-covered);
+   *   2. charge the difference against `available` with `ref = <requestId>:overage`, which is
+   *      idempotent, so a retried request cannot debit the same overage twice;
+   *   3. record the full price in `usage_records` and the collected/uncollected split in the audit
+   *      row (the review marker) — a request is never under-reported, only under-collected;
+   *   4. never overdraw: the charge takes at most the available balance and reports the shortfall.
+   *
+   * An uncovered shortfall is an operator task, not a client error: the provider already delivered.
+   * The audit row carries `review: 'overage_uncovered'` + `shortfallMicro`, and the metrics below
+   * make it alertable.
    */
-  private async charge(params: {
+  private async billRequest(params: {
+    userId: string;
     provider: LlmProvider;
     modelId: string;
     usage: TokenUsage;
     hold: { id: string; amountMicro: bigint };
     requestId: string;
     outcome: 'ok' | 'aborted';
-  }): Promise<{ costMicro: bigint; chargedMicro: bigint; shortfallMicro: bigint }> {
-    const { provider, modelId, usage, hold, requestId, outcome } = params;
+  }): Promise<BillingOutcome> {
+    const { userId, provider, modelId, usage, hold, requestId, outcome } = params;
     const { costMicro, marginBps } = await this.costAndMargin(modelId, usage, provider);
     const priceMicro = applyMargin(costMicro, marginBps);
-    const chargedMicro = priceMicro > hold.amountMicro ? hold.amountMicro : priceMicro;
+    const settledMicro = priceMicro > hold.amountMicro ? hold.amountMicro : priceMicro;
 
     try {
-      await this.ledger.settle(hold.id, chargedMicro);
+      await this.ledger.settle(hold.id, settledMicro);
     } catch (error) {
       if (error instanceof InvalidHoldError) {
         throw new GatewayError('internal_error', 'Ledger settlement failed', { requestId });
@@ -428,12 +461,74 @@ export class GatewayService {
       throw error;
     }
 
+    let chargedMicro = settledMicro;
+    let shortfallMicro = 0n;
+    const overageMicro = priceMicro > settledMicro ? priceMicro - settledMicro : 0n;
+    if (overageMicro > 0n) {
+      const overage = await this.collectOverage({ userId, requestId, amountMicro: overageMicro });
+      chargedMicro += overage.chargedMicro;
+      shortfallMicro = overage.shortfallMicro;
+      metrics.increment('gateway_overage_micro_total', { provider: provider.id }, Number(overage.chargedMicro));
+      if (shortfallMicro > 0n) {
+        metrics.increment(
+          'gateway_overage_uncovered_micro_total',
+          { provider: provider.id },
+          Number(shortfallMicro),
+        );
+      }
+    }
+
     metrics.increment('gateway_requests_total', { provider: provider.id, model: modelId, outcome });
     metrics.increment('gateway_charged_micro_total', { provider: provider.id }, Number(chargedMicro));
     metrics.increment('gateway_tokens_total', { provider: provider.id, kind: 'prompt' }, usage.promptTokens);
     metrics.increment('gateway_tokens_total', { provider: provider.id, kind: 'completion' }, usage.completionTokens);
 
-    return { costMicro, chargedMicro, shortfallMicro: priceMicro - chargedMicro };
+    return { costMicro, priceMicro, chargedMicro, shortfallMicro };
+  }
+
+  /**
+   * Debits the part of the price the hold did not cover. `allowPartial` turns a low balance into a
+   * typed result instead of an exception; a transport failure is treated the same as an uncovered
+   * shortfall so a finished request is still recorded rather than turned into a 500.
+   */
+  private async collectOverage(params: {
+    userId: string;
+    requestId: string;
+    amountMicro: bigint;
+  }): Promise<{ chargedMicro: bigint; shortfallMicro: bigint }> {
+    const charge = this.ledger.charge;
+    if (typeof charge !== 'function') {
+      console.warn('ledger_overage_unsupported', {
+        requestId: params.requestId,
+        shortfallMicro: params.amountMicro.toString(),
+      });
+      return { chargedMicro: 0n, shortfallMicro: params.amountMicro };
+    }
+
+    try {
+      const result = await charge.call(this.ledger, {
+        userId: params.userId,
+        amountMicro: params.amountMicro,
+        reason: 'gateway.overage',
+        ref: `${params.requestId}:overage`,
+        allowPartial: true,
+      });
+      if (result.shortfallMicro > 0n) {
+        console.warn('ledger_overage_uncovered', {
+          requestId: params.requestId,
+          requestedMicro: result.requestedMicro.toString(),
+          chargedMicro: result.chargedMicro.toString(),
+          shortfallMicro: result.shortfallMicro.toString(),
+        });
+      }
+      return { chargedMicro: result.chargedMicro, shortfallMicro: result.shortfallMicro };
+    } catch (error) {
+      console.error('ledger_overage_failed', {
+        requestId: params.requestId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return { chargedMicro: 0n, shortfallMicro: params.amountMicro };
+    }
   }
 
   /** Pricing rule when one is configured, adapter estimate otherwise (ADR-0008). */
@@ -485,6 +580,7 @@ export class GatewayService {
     provider: LlmProvider;
     usage: TokenUsage;
     costMicro: bigint;
+    priceMicro: bigint;
     chargedMicro: bigint;
     shortfallMicro: bigint;
     auditAction: string;
@@ -495,8 +591,11 @@ export class GatewayService {
       apiKeyId,
       provider: provider.id,
       model,
+      priceMicro: params.priceMicro.toString(),
       chargedMicro: params.chargedMicro.toString(),
-      ...(params.shortfallMicro > 0n ? { shortfallMicro: params.shortfallMicro.toString() } : {}),
+      ...(params.shortfallMicro > 0n
+        ? { shortfallMicro: params.shortfallMicro.toString(), review: 'overage_uncovered' }
+        : {}),
       ...(params.metadata ?? {}),
     });
 
@@ -523,7 +622,7 @@ export class GatewayService {
           usage.promptTokens,
           usage.completionTokens,
           params.costMicro.toString(),
-          params.chargedMicro.toString(),
+          params.priceMicro.toString(),
           `audit_${randomUUID()}`,
           params.auditAction,
           metadata,

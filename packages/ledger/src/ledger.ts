@@ -56,6 +56,40 @@ export interface HoldInput {
 }
 
 /**
+ * Charge beyond a hold (TD-7). A hold is only an estimate; the settled amount can be higher.
+ * `ref` is the idempotency key and shares the `(user, kind, ref)` uniqueness of debit entries,
+ * so a replayed charge is a read, never a second debit.
+ */
+export interface ChargeInput {
+  readonly userId: string;
+  readonly amountMicro: MicroUsd;
+  readonly reason: string;
+  readonly ref: string;
+  /** Debit what the balance allows instead of refusing the whole amount. */
+  readonly allowPartial?: boolean;
+}
+
+export type ChargeStatus = 'charged' | 'insufficient_funds';
+
+/**
+ * Result of an overage charge. Unlike `debit` this never throws for a low balance: the caller
+ * must be able to record the request, flag it for review and keep serving.
+ */
+export interface ChargeResult {
+  /** `charged` only when the full requested amount was debited. */
+  readonly status: ChargeStatus;
+  readonly requestedMicro: MicroUsd;
+  readonly chargedMicro: MicroUsd;
+  readonly shortfallMicro: MicroUsd;
+  /** Available balance after the charge. */
+  readonly availableMicro: MicroUsd;
+  /** Null when nothing could be debited; the entry that was (or had been) written otherwise. */
+  readonly entry: LedgerEntry | null;
+  /** True when `ref` had already been charged and this call was a no-op. */
+  readonly replayed: boolean;
+}
+
+/**
  * Port for the credit ledger. Application code depends on this interface only (DIP).
  * Implementations must be append-only and enforce `available >= 0` and idempotency on `ref`.
  */
@@ -67,6 +101,16 @@ export interface LedgerPort {
   balance(userId: string): Promise<Balance>;
   entries(userId: string): Promise<readonly LedgerEntry[]>;
 }
+
+/**
+ * Segregated overage capability (ISP): callers that never exceed a hold keep depending on the
+ * narrower `LedgerPort`. Both shipped implementations support it.
+ */
+export interface ChargePort {
+  charge(input: ChargeInput): Promise<ChargeResult>;
+}
+
+export type ChargeableLedger = LedgerPort & ChargePort;
 
 interface AccountState {
   availableMicro: bigint;
@@ -82,7 +126,7 @@ interface AccountState {
  *  - settle never charges more than the hold reserved
  *  - entries are append-only; balance is always derivable from them
  */
-export class InMemoryLedger implements LedgerPort {
+export class InMemoryLedger implements LedgerPort, ChargePort {
   private readonly accounts = new Map<string, AccountState>();
   private readonly holds = new Map<string, Hold>();
   private readonly holdIdByRef = new Map<string, string>();
@@ -118,6 +162,42 @@ export class InMemoryLedger implements LedgerPort {
     const entry = this.append(input.userId, 'debit', input.amountMicro, input.ref);
     this.debitByRef.set(idempotencyKey, entry);
     return entry;
+  }
+
+  /**
+   * Debits the overage part of a settlement. Idempotent through the same `(user, ref)` debit map
+   * the database unique index enforces, and never overdraws: with `allowPartial` it takes what is
+   * available and reports the shortfall in the result.
+   */
+  async charge(input: ChargeInput): Promise<ChargeResult> {
+    this.assertPositive(input.amountMicro, 'charge');
+    const account = this.account(input.userId);
+    const idempotencyKey = `${input.userId}:${input.ref}`;
+    const existing = this.debitByRef.get(idempotencyKey);
+    if (existing) {
+      return this.chargeResult(input.amountMicro, existing.amountMicro, existing, true, account.availableMicro);
+    }
+
+    if (account.availableMicro < input.amountMicro && !input.allowPartial) {
+      return this.chargeResult(input.amountMicro, 0n, null, false, account.availableMicro);
+    }
+
+    const chargeableMicro =
+      account.availableMicro < input.amountMicro ? account.availableMicro : input.amountMicro;
+    if (chargeableMicro <= 0n) {
+      return this.chargeResult(input.amountMicro, 0n, null, false, account.availableMicro);
+    }
+
+    account.availableMicro -= chargeableMicro;
+    const entry = this.append(input.userId, 'debit', chargeableMicro, input.ref);
+    this.debitByRef.set(idempotencyKey, entry);
+    return this.chargeResult(
+      input.amountMicro,
+      chargeableMicro,
+      entry,
+      false,
+      account.availableMicro,
+    );
   }
 
   async hold(input: HoldInput): Promise<Hold> {
@@ -199,6 +279,26 @@ export class InMemoryLedger implements LedgerPort {
     }
     const { availableMicro, reservedMicro } = await this.balance(userId);
     return net === availableMicro + reservedMicro;
+  }
+
+  /** One shape for every return path so callers never have to re-derive the shortfall. */
+  private chargeResult(
+    requestedMicro: MicroUsd,
+    chargedMicro: MicroUsd,
+    entry: LedgerEntry | null,
+    replayed: boolean,
+    availableMicro: MicroUsd,
+  ): ChargeResult {
+    const shortfallMicro = requestedMicro > chargedMicro ? requestedMicro - chargedMicro : 0n;
+    return {
+      status: shortfallMicro === 0n ? 'charged' : 'insufficient_funds',
+      requestedMicro,
+      chargedMicro,
+      shortfallMicro,
+      availableMicro,
+      entry,
+      replayed,
+    };
   }
 
   private account(userId: string): AccountState {
