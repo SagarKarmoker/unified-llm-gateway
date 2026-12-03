@@ -29,6 +29,7 @@
     "dev:web": "pnpm --filter @gateway/web dev",
     "build": "pnpm --filter @gateway/web build",
     "load:smoke": "node scripts/load.mjs",
+    "bench": "node scripts/bench.mjs",
     "sdk:generate": "pnpm --filter @gateway/sdk generate",
     "sdk:test": "pnpm --filter @gateway/sdk test",
     "backup": "./scripts/backup.sh",

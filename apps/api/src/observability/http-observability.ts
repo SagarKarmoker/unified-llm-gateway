@@ -3,6 +3,14 @@ import type { NextFunction, Request, Response } from 'express';
 import { metrics, type Logger } from '@gateway/observability';
 
 /**
+ * Route label shared by the access log and the span tree. Matched routes keep cardinality low;
+ * unmatched paths collapse to the raw path (TD-17).
+ */
+export function routeLabel(request: Request): string {
+  return `${request.baseUrl}${(request.route?.path as string | undefined) ?? request.path}`;
+}
+
+/**
  * Request id, access log and RED metrics. Runs on every request and never touches
  * the body, so prompts cannot leak into logs.
  */
@@ -17,7 +25,7 @@ export function httpObservability(logger: Logger) {
 
     response.on('finish', () => {
       const durationMs = Number(process.hrtime.bigint() - startedAt) / 1e6;
-      const route = `${request.baseUrl}${(request.route?.path as string | undefined) ?? request.path}`;
+      const route = routeLabel(request);
       metrics.increment('http_requests_total', {
         method: request.method,
         route,
