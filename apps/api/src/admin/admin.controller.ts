@@ -26,6 +26,7 @@ import {
   ReapHoldsDto,
 } from './admin.dto';
 import { AdminService } from './admin.service';
+import { RateLimitBucket, RateLimitGuard } from '../ratelimit/rate-limit.guard';
 import { HoldReaper } from '@gateway/ops';
 import { ReconciliationService } from '@gateway/ops';
 import { ProviderReconciliationService } from '@gateway/ops';
@@ -51,9 +52,15 @@ interface HealthSnapshot {
   detail?: string;
 }
 
+/**
+ * TD-20: every admin surface — including ledger inspection and compensating adjustments — is
+ * throttled on a dedicated per-user bucket after the session/role check, so a leaked admin cookie
+ * cannot be used to hammer the money path. Limits are admin-editable (`rateLimitAdmin*`).
+ */
 @ApiTags('admin')
 @ApiBearerAuth()
-@UseGuards(AdminGuard)
+@UseGuards(AdminGuard, RateLimitGuard)
+@RateLimitBucket('admin')
 @Controller('admin')
 export class AdminController {
   constructor(

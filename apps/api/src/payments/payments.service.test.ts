@@ -38,6 +38,9 @@ if (!url) {
     priceAmount: string;
     status: string;
     paymentId?: string;
+    /** Provider-side timestamps; omitted means "provider sent none" (the legacy payloads). */
+    createdAt?: string;
+    updatedAt?: string;
   }): { body: Buffer; signature: string } {
     const payload = {
       payment_id: input.paymentId ?? `pay_${randomUUID()}`,
@@ -45,6 +48,8 @@ if (!url) {
       price_amount: input.priceAmount,
       price_currency: 'usd',
       payment_status: input.status,
+      ...(input.createdAt ? { created_at: input.createdAt } : {}),
+      ...(input.updatedAt ? { updated_at: input.updatedAt } : {}),
     };
     return {
       body: Buffer.from(JSON.stringify(payload)),
@@ -188,6 +193,112 @@ if (!url) {
       const result = await payments.handleIpn(body, signature);
       expect(result.credited).toBe(false);
       expect((await ledger.balance(userId)).availableMicro).toBe(0n);
+    });
+  });
+
+  // TD-31: the HMAC proves the payload is the provider's, not that it is fresh.
+  describe('IPN replay window', () => {
+    const now = Date.now();
+    const iso = (secondsAgo: number) => new Date(now - secondsAgo * 1_000).toISOString();
+
+    it('accepts a fresh event and credits once', async () => {
+      const userId = await createUser();
+      const intent = await payments.createIntent(userId, '5');
+      const { body, signature } = signedIpn({
+        intentId: intent.intentId,
+        priceAmount: '5.000000',
+        status: 'finished',
+        createdAt: iso(120),
+        updatedAt: iso(30),
+      });
+
+      await expect(payments.handleIpn(body, signature)).resolves.toMatchObject({
+        credited: true,
+        amountMicro: '5000000',
+      });
+      expect((await ledger.balance(userId)).availableMicro).toBe(5_000_000n);
+    });
+
+    it('rejects a stale event before crediting, with a clear error', async () => {
+      const userId = await createUser();
+      const intent = await payments.createIntent(userId, '5');
+      const { body, signature } = signedIpn({
+        intentId: intent.intentId,
+        priceAmount: '5.000000',
+        status: 'finished',
+        createdAt: iso(9_000),
+        updatedAt: iso(8_000),
+      });
+
+      await expect(payments.handleIpn(body, signature)).rejects.toMatchObject({
+        code: 'invalid_request',
+        details: { maxAgeSeconds: 3_600 },
+      });
+      expect((await ledger.balance(userId)).availableMicro).toBe(0n);
+      const events = await pool.query(
+        `SELECT 1 FROM payment_events WHERE payment_intent_id = $1`,
+        [intent.intentId],
+      );
+      expect(events.rows).toHaveLength(0);
+    });
+
+    it('honours the configured window and the 0 (disabled) escape hatch', async () => {
+      const userId = await createUser();
+      const intent = await payments.createIntent(userId, '5');
+      const twoMinutesOld = {
+        intentId: intent.intentId,
+        priceAmount: '5.000000',
+        status: 'finished',
+        createdAt: iso(120),
+        updatedAt: iso(120),
+      };
+      const strict = new PaymentService({ pool }, ledger, provider, {
+        get: async () => ({ minTopupMicro: '1000000', ipnMaxAgeSeconds: 60 }),
+      });
+      const stale = signedIpn(twoMinutesOld);
+      await expect(strict.handleIpn(stale.body, stale.signature)).rejects.toMatchObject({
+        code: 'invalid_request',
+        details: { ageSeconds: 120, maxAgeSeconds: 60 },
+      });
+
+      const disabled = new PaymentService({ pool }, ledger, provider, {
+        get: async () => ({ minTopupMicro: '1000000', ipnMaxAgeSeconds: 0 }),
+      });
+      const lenient = signedIpn(twoMinutesOld);
+      await expect(disabled.handleIpn(lenient.body, lenient.signature)).resolves.toMatchObject({
+        credited: true,
+      });
+    });
+
+    it('accepts a payload without timestamps (provider compatibility)', async () => {
+      const userId = await createUser();
+      const intent = await payments.createIntent(userId, '5');
+      const { body, signature } = signedIpn({
+        intentId: intent.intentId,
+        priceAmount: '5.000000',
+        status: 'finished',
+      });
+
+      await expect(payments.handleIpn(body, signature)).resolves.toMatchObject({ credited: true });
+    });
+
+    it('still rejects an exact replay through the unique event id', async () => {
+      const userId = await createUser();
+      const intent = await payments.createIntent(userId, '5');
+      const { body, signature } = signedIpn({
+        intentId: intent.intentId,
+        priceAmount: '5.000000',
+        status: 'finished',
+        createdAt: iso(60),
+        updatedAt: iso(30),
+      });
+
+      await expect(payments.handleIpn(body, signature)).resolves.toMatchObject({ credited: true });
+      await expect(payments.handleIpn(body, signature)).resolves.toEqual({
+        credited: false,
+        duplicate: true,
+      });
+      expect((await ledger.balance(userId)).availableMicro).toBe(5_000_000n);
     });
   });
 }

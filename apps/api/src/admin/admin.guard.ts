@@ -2,6 +2,7 @@ import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import { auth } from '@gateway/auth';
 import { GatewayError } from '@gateway/contracts';
 import { fromNodeHeaders } from 'better-auth/node';
+import { SessionUnauthorizedError } from '../common/session-error';
 import type { Request } from 'express';
 
 export interface AdminContext {
@@ -14,7 +15,10 @@ export class AdminGuard implements CanActivate {
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<Request & AdminContext>();
     const session = await auth.api.getSession({ headers: fromNodeHeaders(request.headers) });
-    if (!session) throw new GatewayError('invalid_api_key', 'Authentication required');
+    // Same taxonomy as SessionGuard: no session is `unauthorized`, a non-admin role is `forbidden`.
+    if (!session) {
+      throw new SessionUnauthorizedError('Admin session missing or expired: sign in required');
+    }
     if (session.user.role !== 'admin') {
       throw new GatewayError('forbidden', 'Admin role required');
     }

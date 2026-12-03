@@ -1,6 +1,7 @@
 import { GatewayError } from '@gateway/contracts';
 import type { RateLimitDecision, RateLimitPolicy } from '@gateway/ratelimit';
 import type { NextFunction, Request, Response } from 'express';
+import { setRateLimitHeaders } from './rate-limit-headers';
 
 /**
  * Application-level (pre-auth) per-IP rate limiting.
@@ -72,7 +73,7 @@ export function clientIpKey(
 /**
  * Consumes one token per request from the per-IP bucket.
  *
- * Allows: sets `x-ratelimit-limit` / `x-ratelimit-remaining` and calls `next()`.
+ * Allows: sets the `RateLimit-*` and `X-RateLimit-Burst-*` headers and calls `next()`.
  * Denies: 429 + `Retry-After` in the gateway error envelope, and does **not** call `next()`.
  * Availability: never throws — a limiter/policy failure fails open and logs.
  */
@@ -105,29 +106,35 @@ export function ipRateLimit(
       return;
     }
 
-    let decision: RateLimitDecision;
-    try {
-      const limits = await policy();
-      decision = await limiter.consume(
-        clientIpKey(request, options.trustForwardedHeaders ?? true),
-        COST_PER_REQUEST,
-        {
+    const attempt = await (async () => {
+      try {
+        const limits = await policy();
+        const applied: RateLimitPolicy = {
           burst: limits.rateLimitIpBurst,
           perMinute: limits.rateLimitIpPerMinute,
-        },
-      );
-    } catch (error) {
-      // Fail open: a Redis or settings outage must not take the API down.
-      console.error(
-        'ip_rate_limit_failed_open',
-        error instanceof Error ? error.message : 'unknown error',
-      );
+        };
+        const decision = await limiter.consume(
+          clientIpKey(request, options.trustForwardedHeaders ?? true),
+          COST_PER_REQUEST,
+          applied,
+        );
+        return { policy: applied, decision };
+      } catch (error) {
+        // Fail open: a Redis or settings outage must not take the API down.
+        console.error(
+          'ip_rate_limit_failed_open',
+          error instanceof Error ? error.message : 'unknown error',
+        );
+        return null;
+      }
+    })();
+    if (!attempt) {
       next();
       return;
     }
 
-    response.setHeader('x-ratelimit-limit', String(decision.limit));
-    response.setHeader('x-ratelimit-remaining', String(decision.remaining));
+    const { policy: appliedPolicy, decision } = attempt;
+    setRateLimitHeaders(response, appliedPolicy, decision);
 
     if (decision.allowed) {
       next();

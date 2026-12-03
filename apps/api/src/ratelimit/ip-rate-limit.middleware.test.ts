@@ -104,7 +104,7 @@ describe('clientIpKey', () => {
 });
 
 describe('ipRateLimit', () => {
-  it('allows up to the burst, sets headers, then rejects with Retry-After and a typed body', async () => {
+  it('allows up to the burst, sets sustained + burst headers, then rejects with Retry-After', async () => {
     const limiter = new InMemoryTokenBucket(() => 0);
     const middleware = ipRateLimit(limiter, async () => ({
       rateLimitIpBurst: 2,
@@ -116,15 +116,19 @@ describe('ipRateLimit', () => {
     const firstNext = vi.fn() as unknown as NextFunction;
     await middleware(request, first.response, firstNext);
     expect(firstNext).toHaveBeenCalledTimes(1);
-    expect(first.state.headers['x-ratelimit-limit']).toBe('2');
-    expect(first.state.headers['x-ratelimit-remaining']).toBe('1');
+    // TD-9: standard headers report the sustained quota, the bucket lives under X-RateLimit-Burst.
+    expect(first.state.headers['ratelimit-limit']).toBe('1');
+    expect(first.state.headers['ratelimit-remaining']).toBe('0');
+    expect(first.state.headers['ratelimit-reset']).toBe('60');
+    expect(first.state.headers['x-ratelimit-burst-limit']).toBe('2');
+    expect(first.state.headers['x-ratelimit-burst-remaining']).toBe('1');
     expect(first.state.statusCode).toBe(200);
 
     const second = fakeResponse();
     const secondNext = vi.fn() as unknown as NextFunction;
     await middleware(request, second.response, secondNext);
     expect(secondNext).toHaveBeenCalledTimes(1);
-    expect(second.state.headers['x-ratelimit-remaining']).toBe('0');
+    expect(second.state.headers['x-ratelimit-burst-remaining']).toBe('0');
 
     const third = fakeResponse();
     const thirdNext = vi.fn() as unknown as NextFunction;
@@ -132,8 +136,10 @@ describe('ipRateLimit', () => {
 
     expect(thirdNext).not.toHaveBeenCalled();
     expect(third.state.statusCode).toBe(429);
-    expect(third.state.headers['x-ratelimit-limit']).toBe('2');
+    expect(third.state.headers['x-ratelimit-burst-limit']).toBe('2');
+    expect(third.state.headers['ratelimit-limit']).toBe('1');
     expect(third.state.headers['retry-after']).toBe('60'); // one token at 1/min
+    expect(third.state.headers['ratelimit-reset']).toBe('60');
     expect(third.state.body).toEqual({
       error: {
         message: 'Rate limit exceeded',
@@ -191,7 +197,9 @@ describe('ipRateLimit', () => {
     expect(next).not.toHaveBeenCalled();
     expect(state.statusCode).toBe(429);
     expect(state.headers['retry-after']).toBe('3');
-    expect(state.headers['x-ratelimit-remaining']).toBe('0');
+    expect(state.headers['ratelimit-reset']).toBe('3');
+    expect(state.headers['ratelimit-limit']).toBe('60');
+    expect(state.headers['x-ratelimit-burst-remaining']).toBe('0');
     expect(state.body).toMatchObject({
       error: { code: 'rate_limit_exceeded', details: { retryAfterSeconds: 3 } },
     });

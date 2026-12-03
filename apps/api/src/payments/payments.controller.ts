@@ -5,6 +5,7 @@ import type { Request } from 'express';
 import { SessionGuard, type SessionContext } from '../auth/session.guard';
 import { PAYMENT_PROVIDER, PAYMENT_SERVICE } from '../tokens';
 import type { PaymentProviderPort } from '@gateway/payments';
+import { IpnRateLimitGuard } from './ipn-rate-limit.guard';
 import type { PaymentService } from './payments.service';
 
 class CreateIntentDto {
@@ -29,6 +30,9 @@ export class PaymentsController {
     return this.payments.createIntent(request.user.id, body.amountUsd);
   }
 
+  // Unauthenticated by design; the HMAC + replay window are the authentication, this guard is
+  // only a per-IP throttle (TD-25) and fails open when Redis is unavailable.
+  @UseGuards(IpnRateLimitGuard)
   @Post('nowpayments/ipn')
   @HttpCode(200)
   @ApiOperation({ summary: 'NowPayments IPN callback (signature verified over the raw body)' })
