@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { ledgerContract } from './contract';
+import { chargeContract, ledgerContract } from './contract';
 import { InMemoryLedger } from './ledger';
 
 ledgerContract('InMemoryLedger', async () => new InMemoryLedger());
+chargeContract('InMemoryLedger', async () => new InMemoryLedger());
 
 describe('InMemoryLedger specifics', () => {
   it('appends one entry per state change', async () => {

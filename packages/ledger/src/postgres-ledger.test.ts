@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { config as loadDotenv } from 'dotenv';
 import { Pool } from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
-import { ledgerContract } from './contract';
+import { chargeContract, ledgerContract } from './contract';
 import { PostgresLedger, type SqlPool } from './postgres-ledger';
 
 loadDotenv({ path: ['.env', '../../.env'] });
@@ -35,6 +35,8 @@ if (!url) {
     { credit: 1_000_000n, hold: 400_000n, charge: 150_000n },
     { prepareUser },
   );
+
+  chargeContract('PostgresLedger', async () => ledger, { prepareUser });
 
   describe('PostgresLedger specifics', () => {
     it('handles 20 concurrent holds without overdrawing', async () => {

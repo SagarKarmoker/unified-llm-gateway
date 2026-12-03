@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { InsufficientFundsError, InvalidHoldError } from './errors';
-import type { LedgerPort } from './ledger';
+import type { ChargePort, ChargeResult, LedgerPort } from './ledger';
 
 /**
  * Shared behavioural contract for every LedgerPort implementation.
@@ -176,6 +176,185 @@ export function ledgerContract(
       await ledger.credit({ userId: other, amountMicro: 50n, source: 'topup', ref: 'topup_1' });
       expect((await ledger.balance(user)).availableMicro).toBe(1_000n);
       expect((await ledger.balance(other)).availableMicro).toBe(50n);
+    });
+  });
+}
+
+/**
+ * Contract for the TD-7 overage path. Kept separate from `ledgerContract` because `charge` is a
+ * segregated capability (`ChargePort`), not part of the minimal hold/settle port.
+ */
+export function chargeContract(
+  label: string,
+  makeLedger: () => Promise<LedgerPort & ChargePort>,
+  hooks: LedgerContractHooks = {},
+): void {
+  const newUser = async (): Promise<string> => {
+    const id = `user_${randomUUID()}`;
+    await hooks.prepareUser?.(id);
+    return id;
+  };
+
+  const fund = async (ledger: LedgerPort, userId: string, amountMicro: bigint): Promise<void> => {
+    await ledger.credit({ userId, amountMicro, source: 'topup', ref: 'topup_overage' });
+  };
+
+  /** Optional audit helper implemented by both shipped ledgers, not part of the port. */
+  const invariantHolds = async (
+    ledger: LedgerPort & ChargePort,
+    userId: string,
+  ): Promise<boolean> => {
+    const invariant = (ledger as unknown as { checkInvariant?: (id: string) => Promise<boolean> })
+      .checkInvariant;
+    return invariant ? invariant.call(ledger, userId) : true;
+  };
+
+  describe(`${label} charge (overage)`, () => {
+    it('charges the exact overage and leaves a zero balance', async () => {
+      const ledger = await makeLedger();
+      const user = await newUser();
+      await fund(ledger, user, 1_000n);
+
+      const result = await ledger.charge({
+        userId: user,
+        amountMicro: 1_000n,
+        reason: 'overage',
+        ref: 'req_overage_1',
+      });
+
+      expect(result).toMatchObject({
+        status: 'charged',
+        requestedMicro: 1_000n,
+        chargedMicro: 1_000n,
+        shortfallMicro: 0n,
+        availableMicro: 0n,
+        replayed: false,
+      });
+      expect(result.entry?.kind).toBe('debit');
+      expect(await ledger.balance(user)).toEqual({ availableMicro: 0n, reservedMicro: 0n });
+    });
+
+    it('refuses to overdraw without allowPartial and leaves the balance intact', async () => {
+      const ledger = await makeLedger();
+      const user = await newUser();
+      await fund(ledger, user, 300n);
+
+      const result = await ledger.charge({
+        userId: user,
+        amountMicro: 500n,
+        reason: 'overage',
+        ref: 'req_overage_2',
+      });
+
+      expect(result).toMatchObject({
+        status: 'insufficient_funds',
+        chargedMicro: 0n,
+        shortfallMicro: 500n,
+        availableMicro: 300n,
+        replayed: false,
+      });
+      expect(result.entry).toBeNull();
+      expect(await ledger.balance(user)).toEqual({ availableMicro: 300n, reservedMicro: 0n });
+    });
+
+    it('takes what is affordable with allowPartial and reports the shortfall', async () => {
+      const ledger = await makeLedger();
+      const user = await newUser();
+      await fund(ledger, user, 300n);
+
+      const result = await ledger.charge({
+        userId: user,
+        amountMicro: 500n,
+        reason: 'overage',
+        ref: 'req_overage_3',
+        allowPartial: true,
+      });
+
+      expect(result).toMatchObject({
+        status: 'insufficient_funds',
+        requestedMicro: 500n,
+        chargedMicro: 300n,
+        shortfallMicro: 200n,
+        availableMicro: 0n,
+      });
+      expect(await ledger.balance(user)).toEqual({ availableMicro: 0n, reservedMicro: 0n });
+      expect(await invariantHolds(ledger, user)).toBe(true);
+    });
+
+    it('is idempotent on ref (replay debits once)', async () => {
+      const ledger = await makeLedger();
+      const user = await newUser();
+      await fund(ledger, user, 1_000n);
+
+      const input = { userId: user, amountMicro: 400n, reason: 'overage', ref: 'req_overage_4' };
+      const first = await ledger.charge(input);
+      const second = await ledger.charge(input);
+
+      expect(first.replayed).toBe(false);
+      expect(second).toMatchObject({
+        status: 'charged',
+        chargedMicro: 400n,
+        shortfallMicro: 0n,
+        replayed: true,
+      });
+      expect(second.entry?.id).toBe(first.entry?.id);
+      expect(await ledger.balance(user)).toEqual({ availableMicro: 600n, reservedMicro: 0n });
+      expect((await ledger.entries(user)).filter((entry) => entry.kind === 'debit')).toHaveLength(1);
+    });
+
+    it('debits once under concurrent replays of one ref', async () => {
+      const ledger = await makeLedger();
+      const user = await newUser();
+      await fund(ledger, user, 1_000n);
+
+      const results = await Promise.all(
+        Array.from({ length: 5 }, () =>
+          ledger.charge({ userId: user, amountMicro: 400n, reason: 'overage', ref: 'req_overage_5' }),
+        ),
+      );
+
+      expect(results.every((result) => result.chargedMicro === 400n)).toBe(true);
+      expect(results.filter((result) => !result.replayed)).toHaveLength(1);
+      expect(await ledger.balance(user)).toEqual({ availableMicro: 600n, reservedMicro: 0n });
+      expect((await ledger.entries(user)).filter((entry) => entry.kind === 'debit')).toHaveLength(1);
+    });
+
+    it('never overdraws when a settle and its overage charge interleave', async () => {
+      const ledger = await makeLedger();
+      const user = await newUser();
+      await fund(ledger, user, 1_000n);
+
+      const hold = await ledger.hold({ userId: user, amountMicro: 300n, ref: 'req_overage_6' });
+      const [settled, overage] = await Promise.allSettled([
+        ledger.settle(hold.id, 300n),
+        ledger.charge({
+          userId: user,
+          amountMicro: 900n,
+          reason: 'overage',
+          ref: 'req_overage_6:overage',
+          allowPartial: true,
+        }),
+      ]);
+
+      expect(settled.status).toBe('fulfilled');
+      expect(overage.status).toBe('fulfilled');
+      // Available after the reserve is 700; the raw charge can only take that much.
+      expect((overage as PromiseFulfilledResult<ChargeResult>).value.chargedMicro).toBeLessThanOrEqual(700n);
+      expect((overage as PromiseFulfilledResult<ChargeResult>).value.availableMicro).toBeGreaterThanOrEqual(0n);
+      const balance = await ledger.balance(user);
+      expect(balance.availableMicro).toBeGreaterThanOrEqual(0n);
+      expect(balance.reservedMicro).toBe(0n);
+      expect(await invariantHolds(ledger, user)).toBe(true);
+
+      // A second settle of the same hold is refused: releasing twice would inflate the balance.
+      await expect(ledger.settle(hold.id, 0n)).rejects.toBeInstanceOf(InvalidHoldError);
+    });
+
+    it('rejects non-positive charge amounts', async () => {
+      const ledger = await makeLedger();
+      await expect(
+        ledger.charge({ userId: await newUser(), amountMicro: 0n, reason: 'x', ref: 'x' }),
+      ).rejects.toThrow();
     });
   });
 }

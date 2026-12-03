@@ -3,6 +3,9 @@ import type { MicroUsd } from '@gateway/contracts';
 import { InsufficientFundsError, InvalidAmountError, InvalidHoldError } from './errors';
 import type {
   Balance,
+  ChargeInput,
+  ChargePort,
+  ChargeResult,
   CreditInput,
   DebitInput,
   Hold,
@@ -50,7 +53,7 @@ interface HoldRow {
 
 const HOLD_COLUMNS = 'id, user_id, amount_micro, ref, status';
 
-function toMicro(value: string | number): MicroUsd {
+function toMicro(value: string | number | bigint): MicroUsd {
   return BigInt(value);
 }
 
@@ -75,6 +78,26 @@ function mapHold(row: HoldRow): Hold {
   };
 }
 
+/** Shared result shape for every `charge` exit path (see `ChargeResult`). */
+function chargeResult(
+  requestedMicro: MicroUsd,
+  chargedMicro: bigint | string,
+  entry: EntryRow | null,
+  replayed: boolean,
+  availableMicro: MicroUsd,
+): ChargeResult {
+  const charged = toMicro(chargedMicro);
+  return {
+    status: charged >= requestedMicro ? 'charged' : 'insufficient_funds',
+    requestedMicro,
+    chargedMicro: charged,
+    shortfallMicro: requestedMicro > charged ? requestedMicro - charged : 0n,
+    availableMicro,
+    entry: entry ? mapEntry(entry) : null,
+    replayed,
+  };
+}
+
 /**
  * Postgres implementation of the ledger contract.
  *
@@ -82,7 +105,7 @@ function mapHold(row: HoldRow): Hold {
  * (`SELECT ... FOR UPDATE`) so concurrent holds cannot overdraw, and inserts rely on
  * unique indexes for idempotency rather than read-then-write checks.
  */
-export class PostgresLedger implements LedgerPort {
+export class PostgresLedger implements LedgerPort, ChargePort {
   constructor(private readonly pool: SqlPool) {}
 
   async credit(input: CreditInput): Promise<LedgerEntry> {
@@ -299,6 +322,91 @@ export class PostgresLedger implements LedgerPort {
         chargedMicro: actualMicro,
         releasedMicro: released,
       };
+    });
+  }
+
+  /**
+   * Charges the overage part of a settlement (TD-7).
+   *
+   * Idempotency comes from `ledger_entries_user_kind_ref_key`: a replayed `ref` reads the entry
+   * that already exists and reports it as `replayed`, so a retried gateway request never debits
+   * twice. The account row is locked before the balance is read, so two concurrent charges for
+   * one hold serialize and the second sees the first one's debit. `available_micro >= 0` is
+   * enforced by the database check constraint as the last line of defence; the `WHERE` guard on
+   * the update keeps a rejected charge from ever reaching it.
+   *
+   * A low balance is not an error: the caller must be able to finish the request, record the
+   * full cost and flag the shortfall. Hence the typed result instead of `InsufficientFundsError`.
+   */
+  async charge(input: ChargeInput): Promise<ChargeResult> {
+    if (input.amountMicro <= 0n) throw new InvalidAmountError('charge amount must be positive');
+
+    return this.tx(async (client) => {
+      await client.query(
+        `INSERT INTO ledger_accounts (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING`,
+        [input.userId],
+      );
+      const account = await client.query(
+        `SELECT available_micro FROM ledger_accounts WHERE user_id = $1 FOR UPDATE`,
+        [input.userId],
+      );
+      const available = toMicro(account.rows[0]?.available_micro ?? '0');
+
+      // Replay probe under the account lock: a second call with the same ref waits here and
+      // then reads the entry the first one committed.
+      const replayed = await client.query(
+        `SELECT id, user_id, kind, amount_micro, ref, created_at
+           FROM ledger_entries WHERE user_id = $1 AND kind = 'debit' AND ref = $2`,
+        [input.userId, input.ref],
+      );
+      const replayedRow = replayed.rows[0] as EntryRow | undefined;
+      if (replayedRow) {
+        return chargeResult(input.amountMicro, replayedRow.amount_micro, replayedRow, true, available);
+      }
+
+      if (available < input.amountMicro && !input.allowPartial) {
+        return chargeResult(input.amountMicro, 0n, null, false, available);
+      }
+      const chargeable = available < input.amountMicro ? available : input.amountMicro;
+      if (chargeable <= 0n) return chargeResult(input.amountMicro, 0n, null, false, available);
+
+      const inserted = await client.query(
+        `INSERT INTO ledger_entries (user_id, kind, amount_micro, ref)
+         VALUES ($1, 'debit', $2, $3)
+         ON CONFLICT (user_id, kind, ref) DO NOTHING
+         RETURNING id, user_id, kind, amount_micro, ref, created_at`,
+        [input.userId, chargeable.toString(), input.ref],
+      );
+      const insertedRow = inserted.rows[0] as EntryRow | undefined;
+      if (!insertedRow) {
+        // Defensive: another writer won the insert despite the lock. Treat it as the replay it is.
+        const existing = await client.query(
+          `SELECT id, user_id, kind, amount_micro, ref, created_at
+             FROM ledger_entries WHERE user_id = $1 AND kind = 'debit' AND ref = $2`,
+          [input.userId, input.ref],
+        );
+        const existingRow = existing.rows[0] as EntryRow | undefined;
+        if (!existingRow) throw new Error('charge conflict without an existing entry');
+        return chargeResult(input.amountMicro, existingRow.amount_micro, existingRow, true, available);
+      }
+
+      const debited = await client.query(
+        `UPDATE ledger_accounts
+            SET available_micro = available_micro - $2, updated_at = now()
+          WHERE user_id = $1 AND available_micro >= $2`,
+        [input.userId, chargeable.toString()],
+      );
+      if ((debited.rowCount ?? 0) === 0) {
+        throw new InsufficientFundsError(input.userId, chargeable, available);
+      }
+
+      return chargeResult(
+        input.amountMicro,
+        chargeable,
+        insertedRow,
+        false,
+        available - chargeable,
+      );
     });
   }
 
