@@ -141,7 +141,59 @@ if (!url) {
       }).run(10);
       expect(report.supported).toBe(false);
       expect(report.mismatches).toHaveLength(0);
+      expect(report.skipped).toBe(0);
       expect(service).toBeDefined();
+    });
+
+    it('skips synthetic refs instead of reporting provider 404s (TD-34)', async () => {
+      const userId = await createUser();
+      const syntheticEventId = `evt_${randomUUID()}:finished`;
+      const mockEventId = `pay_${randomUUID()}:finished`;
+      await seedCreditedEvent({ eventId: syntheticEventId, userId, amountMicro: 5_000_000n });
+      await seedCreditedEvent({ eventId: mockEventId, userId, amountMicro: 5_000_000n });
+
+      const paymentId = String(Date.now()) + Math.floor(Math.random() * 1000);
+      const realEventId = `${paymentId}:finished`;
+      await seedCreditedEvent({ eventId: realEventId, userId, amountMicro: 5_000_000n });
+
+      const lookedUp: string[] = [];
+      const service = new ProviderReconciliationService({ pool }, {
+        ...providerWith({ status: 'finished', paidMicro: 5_000_000n }),
+        getPayment: async (id: string) => {
+          lookedUp.push(id);
+          // A real provider answers 404 for an id it never issued; the report must never ask.
+          if (id === syntheticEventId.split(':')[0]) throw new Error('404 not found');
+          return { status: 'finished', paidMicro: 5_000_000n };
+        },
+      });
+
+      const report = await service.run(500);
+
+      expect(lookedUp).toContain(paymentId);
+      expect(lookedUp).not.toContain(syntheticEventId.split(':')[0]);
+      expect(lookedUp).not.toContain(mockEventId.split(':')[0]);
+      expect(report.skipped).toBeGreaterThanOrEqual(2);
+      expect(report.lookupErrors.find((entry) => entry.eventId === syntheticEventId)).toBeUndefined();
+      expect(report.mismatches.find((entry) => entry.eventId === syntheticEventId)).toBeUndefined();
+      expect(report.mismatches.find((entry) => entry.eventId === mockEventId)).toBeUndefined();
+      expect(report.mismatches.find((entry) => entry.eventId === realEventId)).toBeUndefined();
+    });
+
+    it('still reports a provider lookup error for a real payment id', async () => {
+      const userId = await createUser();
+      const paymentId = String(Date.now()) + Math.floor(Math.random() * 1000);
+      const eventId = `${paymentId}:finished`;
+      await seedCreditedEvent({ eventId, userId, amountMicro: 5_000_000n });
+
+      const service = new ProviderReconciliationService({ pool }, {
+        ...providerWith({ status: 'finished', paidMicro: 5_000_000n }),
+        getPayment: async () => {
+          throw new Error('404 not found');
+        },
+      });
+
+      const report = await service.run(500);
+      expect(report.lookupErrors.find((entry) => entry.eventId === eventId)?.error).toMatch(/404/);
     });
   });
 }

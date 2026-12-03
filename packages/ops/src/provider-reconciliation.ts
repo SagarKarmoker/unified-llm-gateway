@@ -14,16 +14,51 @@ export interface ProviderMismatch {
 export interface ProviderReconciliationReport {
   readonly supported: boolean;
   readonly checked: number;
+  /** Events scanned but not looked up because their ref is not a real provider payment id. */
+  readonly skipped: number;
   readonly mismatches: ProviderMismatch[];
   readonly lookupErrors: { eventId: string; error: string }[];
   readonly checkedAt: string;
+}
+
+/** Prefixes used by synthetic/test refs (`evt_*`, mock provider ids, internal request ids). */
+const SYNTHETIC_PREFIXES = [
+  'evt_',
+  'evt-',
+  'pay_',
+  'mock_',
+  'mock-',
+  'test_',
+  'test-',
+  'intent_',
+  'req_',
+  'ipn_',
+  'usage_',
+  'audit_',
+] as const;
+
+/**
+ * TD-34: only ask the provider about refs it actually issued.
+ *
+ * Event ids are `${paymentId}:${status}`. NowPayments payment ids are positive integers with no
+ * leading zeros and at least four digits; everything else (`evt_1234:finished`, `pay_1:finished`,
+ * bare `mock` ids) is ours, so a lookup would come back 404 and pollute the operator report as a
+ * false mismatch. Returns the payment id, or null when the ref is not provider-issued.
+ */
+export function providerPaymentIdOf(eventId: unknown): string | null {
+  if (typeof eventId !== 'string') return null;
+  const head = eventId.split(':')[0] ?? '';
+  if (!head) return null;
+  if (SYNTHETIC_PREFIXES.some((prefix) => head.toLowerCase().startsWith(prefix))) return null;
+  return /^[1-9]\d{3,}$/.test(head) ? head : null;
 }
 
 /**
  * Compares our stored payment events and ledger credits against the provider's view.
  * Read-only: it never credits, refunds or mutates a balance. A mismatch is an operator task.
  *
- * Runs over events whose id starts with a numeric payment id (NowPayments); mock ids are skipped.
+ * Only events whose ref is a real provider payment id are looked up; synthetic/test refs are
+ * counted in `skipped` rather than reported as 404s (TD-34). `limit` bounds the events scanned.
  */
 export class ProviderReconciliationService {
   constructor(
@@ -34,7 +69,7 @@ export class ProviderReconciliationService {
   async run(limit = 50): Promise<ProviderReconciliationReport> {
     const checkedAt = new Date().toISOString();
     if (!this.provider.getPayment) {
-      return { supported: false, checked: 0, mismatches: [], lookupErrors: [], checkedAt };
+      return { supported: false, checked: 0, skipped: 0, mismatches: [], lookupErrors: [], checkedAt };
     }
 
     const events = await this.db.pool.query(
@@ -45,10 +80,14 @@ export class ProviderReconciliationService {
     const mismatches: ProviderMismatch[] = [];
     const lookupErrors: { eventId: string; error: string }[] = [];
     let checked = 0;
+    let skipped = 0;
 
     for (const row of events.rows) {
-      const paymentId = String(row.id).split(':')[0] ?? '';
-      if (!/^\d+$/.test(paymentId)) continue;
+      const paymentId = providerPaymentIdOf(row.id);
+      if (!paymentId) {
+        skipped += 1;
+        continue;
+      }
 
       let provider: { status: string; paidMicro: bigint };
       try {
@@ -105,6 +144,7 @@ export class ProviderReconciliationService {
     const report: ProviderReconciliationReport = {
       supported: true,
       checked,
+      skipped,
       mismatches,
       lookupErrors,
       checkedAt,
