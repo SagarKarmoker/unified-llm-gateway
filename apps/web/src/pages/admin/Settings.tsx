@@ -9,6 +9,11 @@ interface Settings {
   rateLimitPerMinute: number;
   rateLimitIpBurst: number;
   rateLimitIpPerMinute: number;
+  rateLimitAdminBurst: number;
+  rateLimitAdminPerMinute: number;
+  rateLimitIpnBurst: number;
+  rateLimitIpnPerMinute: number;
+  ipnMaxAgeSeconds: number;
   minTopupMicro: string;
 }
 
@@ -56,7 +61,7 @@ export function AdminSettingsPage() {
       <PageHeader
         eyebrow="Admin"
         title="Platform settings"
-        description="Margin, rate limits and the minimum top-up. Changes apply without a restart (15 s cache)."
+        description="Margin, rate limits, the payment replay window and the minimum top-up. Changes apply without a restart (15 s cache)."
         actions={
           readiness.data && (
             <Badge tone={readiness.data.status === 'ready' ? 'good' : 'bad'}>
@@ -150,6 +155,51 @@ export function AdminSettingsPage() {
                 min={1}
                 value={current.rateLimitIpPerMinute}
                 onChange={(event) => update({ rateLimitIpPerMinute: Number(event.target.value) })}
+              />
+            </label>
+            <label>
+              Admin burst
+              <input
+                type="number"
+                min={1}
+                value={current.rateLimitAdminBurst}
+                onChange={(event) => update({ rateLimitAdminBurst: Number(event.target.value) })}
+              />
+            </label>
+            <label>
+              Admin requests / minute
+              <input
+                type="number"
+                min={1}
+                value={current.rateLimitAdminPerMinute}
+                onChange={(event) => update({ rateLimitAdminPerMinute: Number(event.target.value) })}
+              />
+            </label>
+            <label>
+              Payment IPN burst
+              <input
+                type="number"
+                min={1}
+                value={current.rateLimitIpnBurst}
+                onChange={(event) => update({ rateLimitIpnBurst: Number(event.target.value) })}
+              />
+            </label>
+            <label>
+              Payment IPN / minute
+              <input
+                type="number"
+                min={1}
+                value={current.rateLimitIpnPerMinute}
+                onChange={(event) => update({ rateLimitIpnPerMinute: Number(event.target.value) })}
+              />
+            </label>
+            <label>
+              IPN replay window (seconds, 0 = off)
+              <input
+                type="number"
+                min={0}
+                value={current.ipnMaxAgeSeconds}
+                onChange={(event) => update({ ipnMaxAgeSeconds: Number(event.target.value) })}
               />
             </label>
             <label>

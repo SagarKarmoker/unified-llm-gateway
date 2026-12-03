@@ -648,7 +648,7 @@ tr.dim td { opacity: 0.5; }
 /* Playground: conversation + recent threads */
 .playground-body { display: grid; grid-template-columns: minmax(0, 1fr) 264px; gap: 16px; align-items: start; }
 @media (max-width: 1080px) { .playground-body { grid-template-columns: minmax(0, 1fr); } }
-.playground .chat-thread { max-height: 52vh; }
+.playground .chat-thread { min-height: 0; max-height: 52vh; }
 .history { padding: 16px; display: grid; gap: 12px; align-content: start; }
 .history-head { display: flex; align-items: baseline; justify-content: space-between; }
 .history-head h2 { font-size: 13px; font-weight: 600; letter-spacing: 0.02em; margin: 0; }

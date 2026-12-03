@@ -40,6 +40,7 @@ const ADMIN_NAV = [
 type Route =
   | (typeof WORKSPACE_NAV)[number]['route']
   | (typeof ADMIN_NAV)[number]['route']
+  | 'pricing'
   | `models/${string}`;
 
 type PublicRoute = 'home' | 'models' | 'pricing' | 'signin' | 'signup' | `models/${string}`;
@@ -54,6 +55,7 @@ function parseRoute(hash: string): Route {
   const raw = hash.replace(/^#\/?/, '').replace(/\/+$/, '');
   if (raw === '' || raw === 'console') return 'overview';
   if (raw === 'admin') return 'admin/settings';
+  if (raw === 'pricing') return 'pricing';
   if (raw.startsWith('models/')) return decodeURIComponent(raw) as Route;
   return KNOWN_ROUTES.includes(raw) ? (raw as Route) : 'overview';
 }
@@ -236,6 +238,7 @@ function Shell({
         hint: 'workspace',
         href: `#/${item.route}`,
       })),
+      { id: 'nav-pricing', label: 'Pricing', hint: 'list prices', href: '#/pricing' },
       { id: 'nav-docs', label: 'API reference', hint: 'opens docs', href: '/docs' },
     ];
     if (isAdmin) {
@@ -386,6 +389,8 @@ function renderRoute(route: Route, me: Me, onRefreshSession: () => Promise<void>
       return <CreditsPage me={me} onRefreshSession={onRefreshSession} />;
     case 'usage':
       return <UsagePage />;
+    case 'pricing':
+      return <PricingPage />;
     case 'admin/settings':
       return <AdminSettingsPage />;
     case 'admin/providers':
