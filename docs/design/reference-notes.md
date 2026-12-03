@@ -154,3 +154,21 @@ What we deliberately did **not** copy:
   users add the console and their own payment endpoints, and operator/infrastructure surfaces plus the
   provider webhook are admin-only. The served Swagger UI and `/openapi.json` expose the same subset;
   the complete document is committed in git and served to admins at `/admin/contract`.
+
+## Responsive rules (public + console)
+
+- **One shell metric.** `--shell-max: 1240px` with `--shell-pad: 24px` is shared by the header,
+  landing sections, benefit strip, footer content and wordmark. Full-bleed bands (aurora, grid, hero
+  background, footer block, benefit hairlines) span the viewport; their content stays on the grid.
+- **Hero band.** The hero owns its background (violet radial + vertical wash, stronger in dark mode)
+  so the first screen reads as a distinct surface rather than a tinted page.
+- **Tables.** Below 720px a table with `stack-mobile` becomes a labelled card list: the header row is
+  hidden and each cell shows its column name from `data-label`. Scroll containers carry
+  `position: relative` so absolutely positioned children (e.g. `.sr-only` labels) cannot escape the
+  clip and make the page horizontally scrollable.
+- **Anchors.** In-page targets set `scroll-margin-top: 84px` to clear the sticky header, links scroll
+  explicitly instead of relying on the hash (which is the router), and `[id]:target` is forced
+  visible so a deep-linked section is never waiting on the reveal observer.
+- **Verified** at 360/390/414/480/600/768/900/1024/1280/1440 px across every public, console and
+  admin route: no horizontal scroll, no element past the viewport outside a scroll container, all
+  interactive targets at least 28 px tall.

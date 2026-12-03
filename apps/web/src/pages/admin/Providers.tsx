@@ -156,7 +156,7 @@ export function AdminProvidersPage() {
             hint="Add one below; the catalog is empty until then."
           />
         ) : (
-          <TableWrap>
+          <TableWrap stackMobile>
             <table>
               <caption className="sr-only">Provider health</caption>
               <thead>
@@ -173,15 +173,23 @@ export function AdminProvidersPage() {
               <tbody>
                 {rows.map((row) => (
                   <tr key={row.id}>
-                    <td className="mono">{row.id}</td>
-                    <td className="num">{row.models}</td>
-                    <td>
+                    <td className="mono" data-label="Provider">
+                      {row.id}
+                    </td>
+                    <td className="num" data-label="Models">
+                      {row.models}
+                    </td>
+                    <td data-label="Status">
                       <Badge tone={row.healthy ? 'good' : 'bad'}>
                         {row.healthy ? 'healthy' : 'unhealthy'}
                       </Badge>
                     </td>
-                    <td className="muted nowrap">{timestamp(row.checkedAt)}</td>
-                    <td className="muted">{row.detail ?? '—'}</td>
+                    <td className="muted nowrap" data-label="Checked">
+                      {timestamp(row.checkedAt)}
+                    </td>
+                    <td className="muted" data-label="Detail">
+                      {row.detail ?? '—'}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -205,7 +213,7 @@ export function AdminProvidersPage() {
             hint="A mock provider needs no credentials, so it is a safe first entry."
           />
         ) : (
-          <TableWrap>
+          <TableWrap stackMobile>
             <table>
               <caption className="sr-only">Configured providers</caption>
               <thead>
@@ -227,18 +235,28 @@ export function AdminProvidersPage() {
               <tbody>
                 {providers.map((provider) => (
                   <tr key={provider.id}>
-                    <td className="mono">{provider.id}</td>
-                    <td>{provider.name}</td>
-                    <td className="muted">{provider.adapter}</td>
-                    <td className="mono muted">{provider.baseUrl ?? '—'}</td>
-                    <td className="mono muted">{provider.credentialsEnv ?? '—'}</td>
-                    <td className="num">{provider.priority}</td>
-                    <td>
+                    <td className="mono" data-label="ID">
+                      {provider.id}
+                    </td>
+                    <td data-label="Name">{provider.name}</td>
+                    <td className="muted" data-label="Adapter">
+                      {provider.adapter}
+                    </td>
+                    <td className="mono muted" data-label="Base URL">
+                      {provider.baseUrl ?? '—'}
+                    </td>
+                    <td className="mono muted" data-label="Credential env">
+                      {provider.credentialsEnv ?? '—'}
+                    </td>
+                    <td className="num" data-label="Priority">
+                      {provider.priority}
+                    </td>
+                    <td data-label="State">
                       <Badge tone={provider.enabled ? 'good' : 'neutral'}>
                         {provider.enabled ? 'enabled' : 'disabled'}
                       </Badge>
                     </td>
-                    <td className="right">
+                    <td className="right" data-label="">
                       <button type="button" className="ghost" onClick={() => void toggleProvider(provider)}>
                         {provider.enabled ? 'Disable' : 'Enable'}
                       </button>

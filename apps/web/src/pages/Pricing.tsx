@@ -72,7 +72,7 @@ export function PricingPage() {
           title="List prices"
           description="USD per 1M tokens, platform margin already included. The same numbers the billing path charges."
         >
-          <TableWrap>
+          <TableWrap stackMobile>
             <table className="pricing-table">
               <caption className="sr-only">
                 Model list prices in USD per million tokens, with context window
@@ -95,17 +95,21 @@ export function PricingPage() {
               <tbody>
                 {rows.map((model) => (
                   <tr key={model.id}>
-                    <td>
+                    <td data-label="Model">
                       <a className="mono" href={`#/models/${encodeURIComponent(model.id)}`}>
                         {model.id}
                       </a>
                     </td>
-                    <td className="muted">{model.provider.name}</td>
-                    <td className="num">{contextLabel(model.contextWindow)}</td>
-                    <td className="num mono">
+                    <td className="muted" data-label="Provider">
+                      {model.provider.name}
+                    </td>
+                    <td className="num" data-label="Context">
+                      {contextLabel(model.contextWindow)}
+                    </td>
+                    <td className="num mono" data-label="Prompt / 1M">
                       {model.pricing ? perMillion(model.pricing.promptUsdPer1M) : '—'}
                     </td>
-                    <td className="num mono">
+                    <td className="num mono" data-label="Completion / 1M">
                       {model.pricing ? perMillion(model.pricing.completionUsdPer1M) : '—'}
                     </td>
                   </tr>

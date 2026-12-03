@@ -224,7 +224,7 @@ export function AdminUsersPage() {
         )}
         {rows.length > 0 && (
           <>
-            <div className="table-wrap">
+            <div className="table-wrap stack-mobile">
               <table className="admin-users">
                 <caption className="sr-only">Platform users with role, status, balance and activity</caption>
                 <thead>
@@ -242,23 +242,27 @@ export function AdminUsersPage() {
                 <tbody>
                   {rows.map((user) => (
                     <tr key={user.id} className={user.id === selectedId ? 'selected-row' : undefined}>
-                      <td>
+                      <td data-label="Account">
                         <strong className="cell-title">{user.name || '—'}</strong>
                         <span className="muted small block">{user.email}</span>
                       </td>
-                      <td>
+                      <td data-label="Role">
                         <Badge tone={user.role === 'admin' ? 'good' : 'neutral'}>{user.role}</Badge>
                       </td>
-                      <td>
+                      <td data-label="Status">
                         <Badge tone={user.disabled ? 'bad' : 'neutral'}>
                           {user.disabled ? 'disabled' : 'active'}
                         </Badge>
                       </td>
-                      <td className="num mono">{microToUsd(user.balance.availableMicro)}</td>
-                      <td className="num">{user.requests}</td>
-                      <td className="num">{user.activeKeys}</td>
-                      <td className="muted small">{user.lastSeenAt ? timestamp(user.lastSeenAt) : '—'}</td>
-                      <td className="right">
+                      <td className="num mono" data-label="Balance">
+                        {microToUsd(user.balance.availableMicro)}
+                      </td>
+                      <td className="num" data-label="Requests">{user.requests}</td>
+                      <td className="num" data-label="Keys">{user.activeKeys}</td>
+                      <td className="muted small" data-label="Last seen">
+                        {user.lastSeenAt ? timestamp(user.lastSeenAt) : '—'}
+                      </td>
+                      <td className="right" data-label="">
                         <button type="button" className="ghost small" onClick={() => openUser(user.id)}>
                           Manage
                         </button>

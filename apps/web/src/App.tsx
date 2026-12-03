@@ -126,6 +126,14 @@ function PublicShell({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
     }
   }, [route]);
 
+  // Deep links like `/#how` are section anchors, not routes: scroll to them once rendered.
+  useEffect(() => {
+    const hash = window.location.hash;
+    if (hash.startsWith('#/') || hash.length < 2) return;
+    const target = document.getElementById(hash.slice(1));
+    target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [route]);
+
   const items = useMemo<CommandItem[]>(() => {
     const pages: CommandItem[] = [
       { id: 'home', label: 'Home', href: '#/' },

@@ -148,6 +148,13 @@ export function Snippet({ code, label }: { code: string; label: string }) {
   );
 }
 
-export function TableWrap({ children }: { children: ReactNode }) {
-  return <div className="table-wrap">{children}</div>;
+export function TableWrap({
+  children,
+  stackMobile = false,
+}: {
+  children: ReactNode;
+  /** Below 720px each row becomes a stacked card using the cells' `data-label` values. */
+  stackMobile?: boolean;
+}) {
+  return <div className={stackMobile ? 'table-wrap stack-mobile' : 'table-wrap'}>{children}</div>;
 }

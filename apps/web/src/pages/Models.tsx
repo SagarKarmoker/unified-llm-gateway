@@ -274,7 +274,7 @@ export function ModelsPage({ signedIn = true }: { signedIn?: boolean }) {
                 </ul>
               ) : (
                 <>
-                  <TableWrap>
+                  <TableWrap stackMobile>
                     <table className="model-table">
                       <caption className="sr-only">
                         Models, sorted by {sortedLabel}{' '}
@@ -315,7 +315,7 @@ export function ModelsPage({ signedIn = true }: { signedIn?: boolean }) {
                       <tbody>
                         {sorted.map((model) => (
                           <tr key={model.id}>
-                            <td>
+                            <td data-label="Alias">
                               <a
                                 className="mono"
                                 href={`#/models/${encodeURIComponent(model.id)}`}
@@ -324,14 +324,16 @@ export function ModelsPage({ signedIn = true }: { signedIn?: boolean }) {
                                 {model.id}
                               </a>
                             </td>
-                            <td className="muted">{model.provider.name}</td>
-                            <td className="num">
+                            <td className="muted" data-label="Provider">
+                              {model.provider.name}
+                            </td>
+                            <td className="num" data-label="Context">
                               {model.contextWindow ? model.contextWindow.toLocaleString() : '—'}
                             </td>
-                            <td className="num mono">
+                            <td className="num mono" data-label="Prompt / 1M">
                               {model.pricing ? perMillion(model.pricing.promptUsdPer1M) : '—'}
                             </td>
-                            <td className="num mono">
+                            <td className="num mono" data-label="Completion / 1M">
                               {model.pricing ? perMillion(model.pricing.completionUsdPer1M) : '—'}
                             </td>
                           </tr>

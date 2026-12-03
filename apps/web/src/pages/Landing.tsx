@@ -49,8 +49,7 @@ export function LandingPage() {
 
   return (
     <>
-      <div className="landing">
-      <section className="hero">
+      <section className="hero-band">
         <div className="hero-aurora" aria-hidden="true">
           <span className="aurora-blob blob-a" />
           <span className="aurora-blob blob-b" />
@@ -58,6 +57,7 @@ export function LandingPage() {
         </div>
         <div className="hero-grid" aria-hidden="true" />
 
+        <div className="hero">
         <div className="hero-copy">
           <span className="hero-pill">
             <span className="hero-pill-dot" /> OpenAI-compatible · prepaid metering
@@ -105,8 +105,10 @@ export function LandingPage() {
           <span className="orbit-chip chip-5">meter</span>
           <span className="orbit-chip chip-6">ledger</span>
         </div>
+        </div>
       </section>
 
+      <div className="landing">
       <section className="provider-strip" aria-label="Compatible providers">
         <span className="provider-strip-label">Compatible with</span>
         <div className="provider-marquee">

@@ -198,7 +198,10 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .inline.wrap { flex-wrap: wrap; }
 
 /* Tables ----------------------------------------------------------------- */
-.table-wrap { overflow-x: auto; margin: 0 -2px; }
+/* `position: relative` keeps absolutely positioned descendants (e.g. .sr-only labels inside wide
+   tables) inside this scroll container; without it their containing block is the viewport and the
+   page itself becomes horizontally scrollable. */
+.table-wrap { overflow-x: auto; margin: 0 -2px; position: relative; }
 table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: 11px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
 th {
@@ -270,7 +273,8 @@ tr.dim td { opacity: 0.5; }
 .snippet { position: relative; }
 .snippet pre {
   margin: 0; padding: 14px 74px 14px 16px; border-radius: 10px;
-  background: #0f1117; color: #e5e7eb; overflow-x: auto; font-size: 12px; line-height: 1.65;
+  background: #0f1117; color: #e5e7eb; overflow-x: auto; position: relative;
+  font-size: 12px; line-height: 1.65;
 }
 .snippet button {
   position: absolute; top: 8px; right: 8px; background: #1b1f29; border-color: #2b3140;
@@ -482,6 +486,10 @@ tr.dim td { opacity: 0.5; }
 .feature p { font-size: 13px; line-height: 1.6; }
 
 .section { padding: 34px 0; border-top: 1px solid var(--border); }
+/* Anchor targets clear the sticky header instead of hiding their eyebrow under it. */
+#how, #models-preview, #pricing, [id^='api-group-'], .api-endpoint { scroll-margin-top: 84px; }
+/* A deep-linked section must never sit invisible waiting for the reveal observer. */
+[id]:target { opacity: 1 !important; transform: none !important; }
 .section-head { display: flex; flex-direction: column; gap: 6px; margin-bottom: 22px; }
 .section-head.row { flex-direction: row; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .section h2 { font-size: clamp(24px, 3vw, 32px); letter-spacing: -0.03em; }
@@ -503,7 +511,8 @@ tr.dim td { opacity: 0.5; }
 .footer nav a:hover { color: var(--text); }
 
 @media (max-width: 960px) {
-  .hero { grid-template-columns: 1fr; padding-top: 32px; }
+  .hero { grid-template-columns: 1fr; padding-top: 0; }
+  .hero-band > .hero { padding: 28px var(--shell-pad) 34px; }
   .hero-visual { height: 360px; order: -1; }
         .hero-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .landing { padding: 0 16px 56px; }
@@ -1269,7 +1278,7 @@ tbody tr:hover td { background: var(--surface-2); }
   margin: 0; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase;
   color: var(--faint); font-weight: 600;
 }
-.api-fields { border: 1px solid var(--border); border-radius: 10px; overflow-x: auto; }
+.api-fields { border: 1px solid var(--border); border-radius: 10px; overflow-x: auto; position: relative; }
 .api-fields table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .api-fields th, .api-fields td { text-align: left; padding: 6px 9px; vertical-align: top; }
 .api-fields table { table-layout: fixed; }
@@ -1300,12 +1309,23 @@ tbody tr:hover td { background: var(--surface-2); }
    Landing: aurora backdrop, shimmer, marquee, live-request card
    All motion is additive and disabled under prefers-reduced-motion.
    ====================================================================== */
-.hero { position: relative; isolation: isolate; }
+/* Full-bleed hero band: it owns the background, the content sits on the shell grid. */
+.hero-band {
+  position: relative; isolation: isolate; overflow: hidden;
+  background:
+    radial-gradient(120% 92% at 50% -12%, rgba(118, 36, 244, 0.12), transparent 62%),
+    linear-gradient(180deg, rgba(118, 36, 244, 0.055), rgba(118, 36, 244, 0) 72%);
+  border-bottom: 1px solid var(--border);
+}
+.hero-band > .hero {
+  max-width: var(--shell-max); margin: 0 auto; padding: 54px var(--shell-pad) 50px;
+  position: relative; z-index: 2;
+}
 .hero > .hero-copy, .hero > .hero-visual { position: relative; z-index: 2; }
 
 .hero-aurora {
-  position: absolute; top: -180px; left: 50%; width: 100vw; height: 760px; z-index: 0;
-  transform: translateX(-50%); pointer-events: none; overflow: hidden;
+  position: absolute; top: -170px; left: 0; right: 0; height: 780px; z-index: 0;
+  pointer-events: none; overflow: hidden;
   mask-image: radial-gradient(76% 66% at 50% 40%, #000 26%, transparent 100%);
   -webkit-mask-image: radial-gradient(76% 66% at 50% 40%, #000 26%, transparent 100%);
 }
@@ -1323,8 +1343,8 @@ tbody tr:hover td { background: var(--surface-2); }
 }
 
 .hero-grid {
-  position: absolute; top: -60px; left: 50%; width: 100vw; height: 640px; z-index: 0;
-  transform: translateX(-50%); pointer-events: none;
+  position: absolute; top: -40px; left: 0; right: 0; height: 660px; z-index: 0;
+  pointer-events: none;
   background-image:
     linear-gradient(to right, rgba(3, 8, 10, 0.055) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(3, 8, 10, 0.055) 1px, transparent 1px);
@@ -1467,6 +1487,11 @@ tbody tr:hover td { background: var(--surface-2); }
   background: radial-gradient(120% 140% at 12% 0%, rgba(118, 36, 244, 0.35), transparent 60%);
 }
 
+:root[data-theme="dark"] .hero-band {
+  background:
+    radial-gradient(120% 92% at 50% -12%, rgba(118, 36, 244, 0.22), transparent 64%),
+    linear-gradient(180deg, rgba(118, 36, 244, 0.09), rgba(10, 6, 16, 0) 72%);
+}
 :root[data-theme="dark"] .hero-grid {
   background-image:
     linear-gradient(to right, rgba(255, 255, 255, 0.055) 1px, transparent 1px),
@@ -1621,4 +1646,38 @@ tbody tr:hover td { background: var(--surface-2); }
 }
 @media (prefers-reduced-motion: reduce) {
   .footer-status-dot { animation: none; }
+}
+
+
+/* Responsive tables ------------------------------------------------------
+   Below 720px a labelled table becomes a stacked card list: the header row is
+   hidden and every cell shows its column name from `data-label`. */
+@media (max-width: 720px) {
+  .table-wrap.stack-mobile { overflow: visible; margin: 0; }
+  .table-wrap.stack-mobile table { min-width: 0 !important; width: 100%; }
+  .table-wrap.stack-mobile thead { display: none; }
+  .table-wrap.stack-mobile tbody { display: flex; flex-direction: column; gap: 10px; }
+  .table-wrap.stack-mobile tr {
+    display: block; border: 1px solid var(--border); border-radius: 10px;
+    padding: 10px 12px; background: var(--bg);
+  }
+  .table-wrap.stack-mobile td {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+    border: 0; padding: 3px 0; text-align: left; white-space: normal;
+  }
+  .table-wrap.stack-mobile td::before {
+    content: attr(data-label); flex: 0 0 auto; color: var(--muted); font-size: 11px;
+    text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  .table-wrap.stack-mobile td[data-label='']::before { content: none; }
+  .table-wrap.stack-mobile td.num, .table-wrap.stack-mobile td.right { text-align: right; }
+  /* Long values (emails, ids, urls) must wrap inside the card, never widen it. */
+  .table-wrap.stack-mobile td { overflow-wrap: anywhere; }
+  /* The account cell stacks its own two lines under the label. */
+  .table-wrap.stack-mobile td[data-label='Account'] {
+    flex-direction: column; align-items: stretch; gap: 2px;
+  }
+  .table-wrap.stack-mobile td[data-label='Account']::before { margin-bottom: 2px; }
+  .table-wrap.stack-mobile td[data-label='Account'] > strong { text-align: left; }
+  .table-wrap.stack-mobile td[data-label='Account'] > span { text-align: left; }
 }
