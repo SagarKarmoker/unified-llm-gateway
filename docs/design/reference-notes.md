@@ -1,0 +1,59 @@
+# Frontend reference notes — openrouter.ai
+
+Captured with the `rea` browser tools at 1440×1000 (home, `/models`, `/chat`). This document records
+**patterns**, not assets: no logos, illustrations, copy or design tokens were copied.
+
+## What the reference does
+
+**Shell**
+- 64 px sticky white header, hairline bottom border, no shadow.
+- Logo left; centred/left nav links in muted grey with a hover pill; right side: search field with a
+  `⌘K` hint, then secondary actions, then one violet primary button.
+- Content column centred at roughly 1200 px with generous whitespace; sections separated by
+  hairline rules rather than boxes.
+- Active nav item is a soft grey pill; nothing uses heavy borders or gradients.
+
+**Typography**
+- Very bold, tightly tracked display headings (home hero ≈ 64–76 px, weight 750–800).
+- 14–15 px body in a neutral sans; secondary text in a warm grey (~#6b7280).
+- Section headings 24–32 px; table headers 11 px uppercase with wide letter-spacing.
+
+**Models page** (`/models`)
+- Two columns: a 236 px filter rail (collapsible groups with counts) and a single-column list.
+- Toolbar: pill search field, sort select, variant filter, pinned toggle, list/table switch.
+- Capability tabs (All, Text, Image, Speech, Embeddings…) with a violet active underline.
+- Each row is a card: coloured provider mark, bold model name + small badges, a two-line
+  description, then a muted meta row (`by provider`, date, context window, price per 1M tokens).
+- Prices are stated per million tokens, not per request.
+
+**Chat page** (`/chat`)
+- Left panel for rooms and a new-chat action; main canvas with a grid of suggestion cards, then a
+  row of example prompts.
+- Composer is a large rounded field with attach/model pills and a circular violet send button.
+
+**Colour**
+- White background, `#fafafa`/`#f4f4f5` surfaces, `#e5e7eb` hairlines, near-black text,
+  a single violet accent (~`#7c3aed`) used only for primary actions and active states.
+- Status colour is restrained: green/red only in small pills.
+
+## What this console implements
+
+- Same skeleton: sticky top bar, centred 1200 px content, hairline section rules, violet primary.
+- Light design system in `apps/web/src/styles.css` (tokens at the top, `--accent` = violet).
+- Landing page: bold two-line hero, orbit-style illustration built from CSS only, stat row,
+  feature band, three-step “how it works”, catalog preview, pricing card, footer. Logged-out
+  visitors get a public `/models` catalog and the auth page.
+- Console: overview with summary cards + 30-day spend curve, keys, credits/invoices, usage with
+  filter and pager; admin keeps a secondary tab row under the header.
+- Models: filter rail with per-provider counts, pill search, list cards with provider initial,
+  alias, route count, context, and price per 1M tokens (from the public catalog endpoint).
+- Tables: 11 px uppercase headers, tabular numbers right-aligned, monospace ids/prefixes, empty
+  states that name the next action.
+- Auth: split hero + card, matching the reference’s sign-in posture.
+
+## Deliberately not copied / not built yet
+
+- No provider logos or marketing copy are used; provider marks are colour-hashed initials.
+- No global search / command palette, model detail pages, playground, or dark-mode toggle.
+- No table view for models (list only), no pinned models, no benchmark columns.
+- Provider health auto-polling and usage export remain in `docs/design/console-notes.md`.

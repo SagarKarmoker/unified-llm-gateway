@@ -84,6 +84,12 @@ CHAOS_CONFIRM=1 ./scripts/chaos.sh
 The console needs the api running; Vite proxies same-origin paths so cookies stay first-party.
 Set `TRUSTED_ORIGINS` when the console runs on another origin.
 
+## Console
+
+`pnpm dev:web` serves the console at `:5173` (proxying the API): a logged-out landing page, a public
+model catalog at `#/models`, and the signed-in workspace (overview, keys, credits, usage, admin).
+The design language and the reference notes for it live in `docs/design/reference-notes.md`.
+
 ## TypeScript SDK
 
 `packages/sdk` ships generated contract types and a dependency-free client:
@@ -115,6 +121,7 @@ rate limits are admin-editable at `/admin/settings`; per-model pricing is append
 | console | `GET /console/me`, `GET/POST /console/keys`, `DELETE /console/keys/:id`, `GET /console/usage` (paged/filtered), `GET /console/usage/daily`, `GET /console/invoices` | session cookie |
 | admin | `GET/PUT /admin/settings`, `POST /admin/registry/reload`, `GET /admin/overview`, provider/model CRUD, `POST /admin/models/:id/routes`, `DELETE /admin/models/:id/routes/:providerId`, `GET /admin/models/:id/pricing`, `POST /admin/pricing`, `GET /admin/users/:id/ledger`, `POST /admin/users/:id/adjustments`, `POST /admin/holds/reap`, `GET /admin/reconciliation` | session cookie + `admin` role |
 | payments | `POST /payments/intents`, `POST /payments/nowpayments/ipn` (raw body, HMAC-SHA512) | session / provider signature |
+| public | `GET /public/models` (catalog with list prices) | none (rate limited by IP) |
 | public | `GET /v1/models`, `GET /v1/credits/balance` | bearer API key + scope |
 | public | `POST /v1/chat/completions` (`stream=false` JSON, `stream=true` SSE, billed per token) | bearer API key + `chat` scope |
 | public | `POST /v1/embeddings` (billed per prompt token) | bearer API key |

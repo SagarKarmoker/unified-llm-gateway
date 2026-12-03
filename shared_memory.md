@@ -35,7 +35,7 @@ evidence.
 
 | Field | Value |
 |---|---|
-| Milestone | M0–M3 done (one real paid IPN pending) · M4 done · **M5 (launch polish) ~80%** |
+| Milestone | M0–M3 done (one real paid IPN pending) · M4 done · **M5 (launch polish) ~90%** |
 | Sprint | 1–4 core complete; live production payments; worker; DB-driven routing; **console shell shipped** |
 | Branch | `main` (trunk-based, PR per lane) |
 | Verified at | 2026-12-02, see §8 |
@@ -123,7 +123,7 @@ worktrees.
 | 2026-12-02 | **S2-D** `@gateway/ratelimit` Redis token bucket (Lua, fail-open), `RateLimitGuard` on chat+models with headers | 6 tests; smoke burst rejects |
 | 2026-12-02 | **S2-A** `/v1/chat/completions`: estimate → hold → provider → settle → usage + audit, replay guard, charge capped at hold | 5 gateway tests + smoke charges 12.5 USD balance |
 
-Verification totals: **311 tests / 48 files**, coverage 92.5% stmts / 85.4% branches; 32 contract paths; analytics, invoices, SDK client, backup/restore verified, live production invoice + public IPN verified, worker run verified, coverage gate green (65/55/60/65), **6 projects typecheck clean**, 9-step end-to-end smoke PASS.
+Verification totals: **315 tests / 49 files**, coverage 92.6% stmts / 85.4% branches; 33 contract paths; landing page, public catalog and full console verified by screenshots, live production invoice + public IPN verified, worker run verified, coverage gate green (65/55/60/65), **6 projects typecheck clean**, 9-step end-to-end smoke PASS.
 
 ---
 
@@ -306,7 +306,7 @@ Cards/Stripe, postpaid credit lines, orgs/teams, BYOK, fine-tuning, batch API, o
 | ~~TD-27~~ | ~~reconciliation unscheduled~~ | resolved by S4-D worker |
 | ~~TD-32~~ | ~~pending intents never expire~~ | resolved by `payments.expire` worker task |
 | TD-34 | `ProviderReconciliation` reports 404s for synthetic event ids | keep prod events clean |
-| TD-40 | Console: public model catalog with pricing, provider-health auto-poll, light theme/brand assets not built | listed in `docs/design/console-notes.md` §5 |
+| TD-40 | Console: global search/command palette, model detail pages, playground, dark mode not built | listed in `docs/design/reference-notes.md` |
 | TD-41 | Chaos drill is manual (`scripts/chaos.sh`), not scheduled | run quarterly / before launch |
 
 ---
@@ -356,7 +356,8 @@ credits) are used and flagged.
 | Command | Result | Date |
 |---|---|---|
 | `pnpm typecheck` | 6/6 projects clean (config, contracts, db, auth, ledger, providers, api) | 2026-12-02 |
-| `pnpm test:coverage` | 311 passed / 311, 48 files; **92.5% stmts / 85.4% branches**, gate 85/80/80/85 | 2026-12-02 |
+| `pnpm test:coverage` | 315 passed / 315, 49 files; **92.6% stmts / 85.4% branches**, gate 85/80/80/85 | 2026-12-03 |
+| UI screenshots (CDP) | landing, public catalog, auth, overview, models, keys, credits, usage, 4 admin pages | 2026-12-03 |
 | console analytics | `usage/daily` zero-filled, `usage?limit/offset/model` with page totals, `invoices` list | 2026-12-02 |
 | latency (median of 3) | 345 rps, p50 45 ms, p97.5 120–200 ms depending on host load | 2026-12-02 |
 | resilience suites | concurrency, reaper race, IPN replay, failure modes: 10 tests, 5 consecutive clean runs | 2026-12-02 |
