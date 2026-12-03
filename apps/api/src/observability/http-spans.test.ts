@@ -1,3 +1,4 @@
+import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { describe, expect, it } from 'vitest';
 import { metrics, runWithSpanContext, createSpanCollector, withSpan } from '@gateway/observability';
 import { httpSpans, instrumentBodyParse } from './http-spans';
@@ -83,7 +84,9 @@ describe('httpSpans', () => {
 
     const tree = line?.fields?.spanTree as string[];
     expect(tree).toHaveLength(2);
-    expect(tree[0]).toMatch(/^http \d+(\.\d+)?ms \{method=POST, requestId=req_test, route=\/v1\/chat\/completions, status=200\}$/);
+    expect(tree[0]).toMatch(
+      /^http \d+(\.\d+)?ms \{method=POST, requestId=req_test, route=\/v1\/chat\/completions, status=200\}$/,
+    );
     expect(tree[1]).toMatch(/^ {2}response_write \d+(\.\d+)?ms \{bytes=19, chunks=2\}$/);
   });
 
@@ -116,10 +119,15 @@ describe('httpSpans', () => {
 describe('instrumentBodyParse', () => {
   it('records body_parse under the root span and forwards parser errors', () => {
     const h = harness();
+    h.request.headers['content-length'] = '17';
     let parserError: unknown;
-    const parser = instrumentBodyParse(((_req, _res, next) => {
+    const parser = instrumentBodyParse(((
+      _request: Request,
+      _response: Response,
+      next: NextFunction,
+    ) => {
       next(new Error('invalid json'));
-    }) as never);
+    }) as RequestHandler);
 
     httpSpans(h.logger as never, { traceSpans: true })(
       h.request as never,
@@ -138,12 +146,39 @@ describe('instrumentBodyParse', () => {
     expect(tree?.[1]).toMatch(/^ {2}body_parse \d+(\.\d+)?ms \{failed=true\}$/);
   });
 
+  it('skips the span for a bodiless request so GETs stay clean', () => {
+    const h = harness();
+    const parser = instrumentBodyParse(((
+      _request: Request,
+      _response: Response,
+      next: NextFunction,
+    ) => {
+      next();
+    }) as RequestHandler);
+
+    httpSpans(h.logger as never, { traceSpans: true })(
+      h.request as never,
+      h.response as never,
+      () => parser(h.request as never, h.response as never, () => undefined),
+    );
+    h.listeners.finish?.();
+
+    const tree = h.logs.find((entry) => entry.message === 'http_spans')?.fields
+      ?.spanTree as string[];
+    expect(tree).toHaveLength(2);
+    expect(tree.join('\n')).not.toContain('body_parse');
+  });
+
   it('runs the parser untouched outside a span context', () => {
     let called = 0;
-    const parser = instrumentBodyParse(((_req, _res, next) => {
+    const parser = instrumentBodyParse(((
+      _request: Request,
+      _response: Response,
+      next: NextFunction,
+    ) => {
       called += 1;
       next();
-    }) as never);
+    }) as RequestHandler);
     let nextCalled = 0;
     parser({} as never, {} as never, () => {
       nextCalled += 1;

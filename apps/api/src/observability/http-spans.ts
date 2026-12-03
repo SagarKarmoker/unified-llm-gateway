@@ -115,12 +115,17 @@ export function httpSpans(logger: Logger, options: HttpSpansOptions = {}) {
 /**
  * Records the time an express body parser spends on the request as a `body_parse` span.
  * The recorder is bound on entry, so the span attaches to the root even though the parser
- * finishes asynchronously. Outside a span context the parser runs untouched.
+ * finishes asynchronously. Outside a span context — or for a request without a body — the parser
+ * runs untouched, so GETs do not pollute the span tree with 0 ms stages.
  */
 export function instrumentBodyParse(parser: RequestHandler): RequestHandler {
   return (request, response, next) => {
     const record = currentSpanRecorder();
-    if (!record) {
+    const contentLength = request.headers?.['content-length'];
+    const hasBody =
+      (typeof contentLength === 'string' && contentLength !== '0') ||
+      Boolean(request.headers?.['transfer-encoding']);
+    if (!record || !hasBody) {
       parser(request, response, next);
       return;
     }

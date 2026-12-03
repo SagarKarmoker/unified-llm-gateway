@@ -98,7 +98,10 @@ describe('span context', () => {
     });
 
     expect(collector.spans).toHaveLength(1);
-    expect(collector.spans[0]).toMatchObject({ name: 'provider_call', attributes: { failed: true } });
+    expect(collector.spans[0]).toMatchObject({
+      name: 'provider_call',
+      attributes: { failed: true },
+    });
   });
 
   it('records pre-measured stages under the open parent and mirrors them to the hook', () => {
