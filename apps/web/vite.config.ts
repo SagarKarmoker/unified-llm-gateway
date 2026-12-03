@@ -15,6 +15,8 @@ export default defineConfig({
       '/v1': api,
       '/public': api,
       '/payments': api,
+      '/docs': api,
+      '/openapi.json': api,
       '/healthz': api,
       '/readyz': api,
       '/metrics': api,

@@ -1,4 +1,6 @@
 import { HeroScene } from '../components/HeroScene';
+import { HeroTerminal } from '../components/HeroTerminal';
+import { SiteFooter } from '../components/SiteFooter';
 import { useApi } from '../hooks/useApi';
 import { useScrollReveal } from '../hooks/useScrollReveal';
 import type { PublicModel } from '../types';
@@ -22,6 +24,17 @@ const FEATURES = [
   },
 ];
 
+const STRIP_NAMES = [
+  'OpenAI',
+  'Anthropic',
+  'Google Gemini',
+  'Mistral',
+  'Llama',
+  'DeepSeek',
+  'Qwen',
+  'Any OpenAI-compatible API',
+];
+
 const STEPS = [
   { n: '01', title: 'Create a key', body: 'Sign up, open Keys and copy the secret once. It is stored as a scrypt hash from then on.' },
   { n: '02', title: 'Top up credit', body: 'Create a crypto invoice; the signed callback credits your balance exactly once.' },
@@ -35,14 +48,24 @@ export function LandingPage() {
   useScrollReveal();
 
   return (
-    <div className="landing">
+    <>
+      <div className="landing">
       <section className="hero">
+        <div className="hero-aurora" aria-hidden="true">
+          <span className="aurora-blob blob-a" />
+          <span className="aurora-blob blob-b" />
+          <span className="aurora-blob blob-c" />
+        </div>
+        <div className="hero-grid" aria-hidden="true" />
+
         <div className="hero-copy">
-          <span className="eyebrow">Unified LLM gateway</span>
+          <span className="hero-pill">
+            <span className="hero-pill-dot" /> OpenAI-compatible · prepaid metering
+          </span>
           <h1>
             One API.
             <br />
-            Every model.
+            <span className="hero-shimmer">Every model.</span>
           </h1>
           <p className="hero-sub">
             Run every workload through one OpenAI-compatible API. Prepaid credit, per-token
@@ -74,6 +97,7 @@ export function LandingPage() {
 
         <div className="hero-visual" aria-hidden="true">
           <HeroScene />
+          <HeroTerminal />
           <span className="orbit-chip chip-1">chat</span>
           <span className="orbit-chip chip-2">stream</span>
           <span className="orbit-chip chip-3">embed</span>
@@ -85,12 +109,16 @@ export function LandingPage() {
 
       <section className="provider-strip" aria-label="Compatible providers">
         <span className="provider-strip-label">Compatible with</span>
-        <div className="provider-strip-list">
-          <span>OpenAI</span>
-          <span>Any OpenAI-compatible API</span>
-          {providers.map((name) => (
-            <span key={name}>{name}</span>
-          ))}
+        <div className="provider-marquee">
+          <div className="provider-marquee-track">
+            {[0, 1].map((copy) => (
+              <div className="provider-marquee-group" key={copy} aria-hidden={copy === 1}>
+                {STRIP_NAMES.concat(providers).map((name, index) => (
+                  <span key={`${copy}-${name}-${index}`}>{name}</span>
+                ))}
+              </div>
+            ))}
+          </div>
         </div>
       </section>
 
@@ -193,24 +221,8 @@ export function LandingPage() {
         </div>
       </section>
 
-      <footer className="footer">
-        <div className="footer-inner">
-          <span className="muted small">Unified LLM Gateway</span>
-          <nav aria-label="Footer">
-            <a href="#/models">Models</a>
-            <a href="#/pricing">Pricing</a>
-            <a href="/docs" target="_blank" rel="noreferrer">
-              API reference
-            </a>
-            <a href="/readyz" target="_blank" rel="noreferrer">
-              Status
-            </a>
-            <a href="/metrics" target="_blank" rel="noreferrer">
-              Metrics
-            </a>
-          </nav>
-        </div>
-      </footer>
-    </div>
+      </div>
+      <SiteFooter />
+    </>
   );
 }

@@ -7,6 +7,7 @@ import {
   WORKSPACE_NAV,
 } from './components/ConsoleSidebar';
 import { PublicHeader } from './components/PublicHeader';
+import { ApiDocsPage } from './pages/ApiDocs';
 import { ThemeToggle } from './components/ThemeToggle';
 import { AuthPage } from './pages/Auth';
 import { CreditsPage } from './pages/Credits';
@@ -32,9 +33,10 @@ type Route =
   | (typeof ADMIN_NAV)[number]['route']
   | 'pricing'
   | 'profile'
+  | 'docs'
   | `models/${string}`;
 
-type PublicRoute = 'home' | 'models' | 'pricing' | 'signin' | 'signup' | `models/${string}`;
+type PublicRoute = 'home' | 'models' | 'pricing' | 'docs' | 'signin' | 'signup' | `models/${string}`;
 
 const KNOWN_ROUTES: readonly string[] = [
   ...WORKSPACE_NAV.map((item) => item.route),
@@ -48,6 +50,7 @@ function parseRoute(hash: string): Route {
   if (raw === 'admin') return 'admin/settings';
   if (raw === 'pricing') return 'pricing';
   if (raw === 'profile') return 'profile';
+  if (raw === 'docs') return 'docs';
   if (raw.startsWith('models/')) return decodeURIComponent(raw) as Route;
   return KNOWN_ROUTES.includes(raw) ? (raw as Route) : 'overview';
 }
@@ -56,6 +59,7 @@ function parsePublicRoute(hash: string): PublicRoute {
   const raw = hash.replace(/^#\/?/, '').replace(/\/+$/, '');
   if (raw === 'models') return 'models';
   if (raw === 'pricing') return 'pricing';
+  if (raw === 'docs') return 'docs';
   if (raw === 'profile') return 'signin';
   if (raw.startsWith('models/')) return decodeURIComponent(raw) as PublicRoute;
   if (raw === 'signin') return 'signin';
@@ -127,7 +131,7 @@ function PublicShell({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
       { id: 'home', label: 'Home', href: '#/' },
       { id: 'models', label: 'Models', hint: 'catalog', href: '#/models' },
       { id: 'pricing', label: 'Pricing', hint: 'list prices', href: '#/pricing' },
-      { id: 'docs', label: 'API reference', hint: 'opens docs', href: '/docs' },
+      { id: 'docs', label: 'API reference', hint: 'endpoints', href: '#/docs' },
       { id: 'signin', label: 'Sign in', href: '#/signin' },
       { id: 'signup', label: 'Create account', href: '#/signup' },
     ];
@@ -151,10 +155,7 @@ function PublicShell({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
       >
         Skip to content
       </button>
-      <PublicHeader
-        onSearch={() => setSearchOpen(true)}
-        showSearch={route !== 'home'}
-      >
+      <PublicHeader>
         <ThemeToggle />
       </PublicHeader>
       <main id="main" className="public-main" tabIndex={-1}>
@@ -169,6 +170,10 @@ function PublicShell({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
         ) : route === 'pricing' ? (
           <div className="content">
             <PricingPage />
+          </div>
+        ) : route === 'docs' ? (
+          <div className="content">
+            <ApiDocsPage viewer="anonymous" />
           </div>
         ) : route === 'signin' || route === 'signup' ? (
           <AuthPage initialMode={route} onSignedIn={onSignedIn} />
@@ -274,7 +279,9 @@ function Shell({
       ? 'Profile'
       : route === 'pricing'
         ? 'Pricing'
-        : (navItem?.label ?? 'Overview');
+        : route === 'docs'
+          ? 'API docs'
+          : (navItem?.label ?? 'Overview');
 
   return (
     <div className="console-shell">
@@ -319,7 +326,7 @@ function Shell({
           </button>
           <div className="grow" />
           <a className="ghost small topbar-link" href="/docs" target="_blank" rel="noreferrer">
-            API docs <span aria-hidden="true">↗</span>
+            Swagger UI <span aria-hidden="true">↗</span>
           </a>
         </header>
 
@@ -357,6 +364,8 @@ function renderRoute(route: Route, me: Me, onRefreshSession: () => Promise<void>
       return <UsagePage />;
     case 'pricing':
       return <PricingPage />;
+    case 'docs':
+      return <ApiDocsPage viewer={me.user.role === 'admin' ? 'admin' : 'user'} />;
     case 'admin/users':
       return <AdminUsersPage />;
     case 'admin/settings':

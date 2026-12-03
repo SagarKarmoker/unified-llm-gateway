@@ -72,6 +72,10 @@ worktrees.
 
 | Date | Item | Evidence |
 |---|---|---|
+| 2026-12-03 | **API docs** OpenAPI metadata extracted to `apps/api/src/swagger.ts` (one config for UI + committed contract, version 1.0.0, tags, servers, cookie/bearer schemes) and corrected: console/admin/payments now declare cookie auth, not bearer; new admin-only `GET /admin/contract`; `/docs` + `/openapi.json` serve a **filtered customer subset** (no `/admin/*`, `/metrics` or IPN) | `pnpm openapi` → 38 paths; live check: public doc has 15 paths, zero admin; `/admin/contract` 401 without a session |
+| 2026-12-03 | **Web** in-app API reference `#/docs` with on-this-page navigation, search and **role-aware visibility** (anonymous → gateway+public, user → +console/payments, admin → +admin/ops/webhook); every endpoint documents input + output format tables, status and examples | 9 apiDocs tests incl. contract coverage and monotonic narrowing; CDP: anon 5 endpoints, admin 43 |
+| 2026-12-03 | **Landing** fancy pass: aurora blobs + masked moving grid, shimmering gradient headline, pill badge, orbiting provider marquee, glowing primary CTA with sheen, and a pure-CSS "live request" card (stepped typing, blinking caret, token/charge footer) | CDP light/dark/mobile/reduced-motion |
+| 2026-12-03 | **Landing footer** rebuilt from the outway.com pattern measured with REA (benefit strip → full-bleed brand block → legal row → oversized clipped wordmark); serif pitch line, mono uppercase link columns, working "copy the request" row, status link | `docs/design/reference-notes.md` §outway.com; CDP desktop/mobile, no horizontal overflow |
 | 2026-12-03 | Landing header: palette trigger removed on the home route (catalog/pricing keep it); nav reclaims the space, ⌘K still opens the palette | screenshots desktop/mobile |
 | 2026-12-03 | **Docs** closed every referenced-but-missing artifact: `docs/architecture/{hld,lld,domain-model,erd,threat-model}.md`, `docs/requirements/{epics,traceability}.md`, `docs/requirements/stories/`, `docs/operations/{raid,tech-debt}.md` | link check across `docs/` clean |
 | 2026-12-03 | **Docs** end-user guide `docs/14-user-guide.md`: quickstart, keys + scopes, crypto top-up, chat (JSON/SSE), embeddings, error-code table, rate-limit headers, playground, usage/CSV, ledger rules, profile & security, SDK, troubleshooting | index row + README + overview cross-links |
@@ -148,7 +152,7 @@ worktrees.
 | 2026-12-02 | **S2-D** `@gateway/ratelimit` Redis token bucket (Lua, fail-open), `RateLimitGuard` on chat+models with headers | 6 tests; smoke burst rejects |
 | 2026-12-02 | **S2-A** `/v1/chat/completions`: estimate → hold → provider → settle → usage + audit, replay guard, charge capped at hold | 5 gateway tests + smoke charges 12.5 USD balance |
 
-Verification totals: **467 tests / 64 files**, coverage 93.2% stmts / 87.5% branches / 85.5% functions;
+Verification totals: **476 tests / 65 files**, coverage 92.0% stmts / 87.5% branches / 84.3% functions;
 34 contract paths; landing, catalog, pricing, table view, detail, playground (streaming + history),
 palette, admin settings and dark mode verified by screenshots; latency harness exercised against the
 mock provider; IPN replay window and rate-limit headers verified live; worker run verified; coverage
@@ -406,13 +410,16 @@ No engineering decision blocks the next lane. Only **owner actions** remain: pay
 | Command | Result | Date |
 |---|---|---|
 | Markdown link check | all relative `*.md` links across `docs/`, README and shared_memory resolve (only the footer-convention example in `index.md` is intentionally symbolic) | 2026-12-03 |
+| OpenAPI public subset | `/openapi.json`: 15 paths, 0 admin/ops/IPN; `/docs` Swagger renders 16 operations and no `/admin` op; `/admin/contract` 401 unauthenticated, full document for an admin | 2026-12-03 |
+| API reference visibility | CDP: anonymous `#/docs` shows Gateway (4) + Public (1) only and no admin text; signed-in admin shows 6 groups / 43 endpoints | 2026-12-03 |
+| Footer (REA-measured) | reference tokens captured (bg `rgb(255 82 44)`, serif 44/44, mono 18/500 headings, 12/500 links, 50 px underline field, jumbo wordmark); ours implemented with our colour/type; CDP desktop+mobile, `scrollWidth - clientWidth = 0` | 2026-12-03 |
 | Docs set | `docs/14-user-guide.md`, `docs/15-admin-guide.md`, `docs/release/release-notes-v1.0.0.md`, `docs/release/uat-2026-12-03.md`; index/README/overview/design/roadmap cross-linked and footer chain verified | 2026-12-03 |
 | `pnpm typecheck` | 6/6 projects clean (config, contracts, db, auth, ledger, providers, api) | 2026-12-02 |
-| `pnpm test:coverage` | 467 passed / 467, 64 files; **93.2% stmts / 87.5% branches**, gate 85/80/80/85 | 2026-12-03 |
+| `pnpm test:coverage` | 476 passed / 476, 65 files; **92.0% stmts / 87.5% branches / 84.3% functions**, gate 85/80/80/85 | 2026-12-03 |
 | `pnpm bench` | mock path p97.5 13.6 ms at c=4 on the dev host; 429s excluded and reported; gate fails above `--max-p97` | 2026-12-03 |
 | rate-limit headers | live `/v1` response: `RateLimit-Limit: 120`, `Remaining: 119`, `Reset: 1`, `X-RateLimit-Burst-Limit: 20` | 2026-12-03 |
 | IPN replay window | signed event 2,791,501 s old → `400 invalid_request` with `ageSeconds`/`maxAgeSeconds` | 2026-12-03 |
-| `pnpm openapi` + `sdk:generate` | 37 paths; DTO/contract additions (`top_p`, `stop`, `max_completion_tokens`, settings knobs, `unauthorized`) | 2026-12-03 |
+| `pnpm openapi` + `sdk:generate` | 38 paths (37 + `GET /admin/contract`); DTO/contract additions (`top_p`, `stop`, `max_completion_tokens`, settings knobs, `unauthorized`) | 2026-12-03 |
 | UI screenshots (CDP) | landing, catalog, pricing (public + console), models table, auth, overview, keys, credits, usage, admin settings, streaming playground + history, detail, palette, dark mode, sidebar console (light/dark), profile, mobile drawer | 2026-12-03 |
 | console analytics | `usage/daily` zero-filled, `usage?limit/offset/model` with page totals, `invoices` list | 2026-12-02 |
 | latency (median of 3) | 345 rps, p50 45 ms, p97.5 120–200 ms depending on host load | 2026-12-02 |

@@ -96,6 +96,46 @@ is drawn in CSS rather than copying their illustration.
   states that name the next action.
 - Auth: split hero + card, matching the reference’s sign-in posture.
 
+## Source: outway.com footer (measured with REA, 2026-12)
+
+Captured with the REA browser tools (launch mode, `1200x900` viewport): an accessibility + DOM capture of
+the live page and one screenshot, then a dense computed-style pass over the footer element tree. No
+assets, copy, colour values or typefaces were copied; the pattern and its metrics were, and our own
+colour, wordmark, type stack and copy substitute for theirs.
+
+Measured structure (top to bottom):
+
+| Band | Details |
+|---|---|
+| Benefit strip | Three items, letter-spaced uppercase mono headings (24 px / 700) with a small icon and a caption, separated by full-height hairlines, on the canvas colour |
+| Brand block | Full-bleed solid brand colour (`rgb(255 82 44)`), black foreground, block padding 40 px top / 48 px bottom |
+| Left column | Serif display line (44 px / 44 px, weight 400, letter-spacing −0.01em), an underline-only field 50 px tall with a 40×50 arrow button, then ~12 px fine print |
+| Right columns | Three accordion columns (open by default on desktop) with mono uppercase headings (18 px / 500, 12 px vertical padding) over mono uppercase links (12 px / 500) |
+| Legal row | Flex, 16 px gap, 14 px caption text: locale picker, two policy links, copyright |
+| Wordmark | Oversized uppercase brand word (weight 700, `line-height: 0.8`, centred, trimmed), bleeding at the bottom edge |
+| Type stack | Body `Plus Jakarta Sans`, headings `Affairs` (serif), subheads `Perfektta`, labels `JetBrains Mono` |
+
+What we adopted (our values in brackets):
+
+- The three-band rhythm: benefit strip → full-bleed brand block → legal row → giant wordmark.
+- Full-bleed colour block; ours is an ink/violet gradient (`#0b0713` → `#07040c` with a violet radial)
+  rather than their orange, and all text is checked against it for contrast.
+- Serif display line for the closing pitch; our serif is the system stack
+  (`Georgia, 'Iowan Old Style', 'Times New Roman'`) because we ship no serif webfont.
+- Mono uppercase column headings and links, letter-spaced, at our own scale (13 px headings,
+  11.5 px links, 18 px row rhythm).
+- Oversized clipped wordmark (`clamp(56px, 16.6vw, 258px)`, `line-height: 1`, weight 700, gradient
+  text clip) — our wordmark, not theirs.
+- Legal row with a status affordance on the left and a mark on the right.
+
+What we deliberately did **not** copy:
+
+- The newsletter capture form. We have no email channel, so a subscribe field would be a dead
+  affordance; the same slot holds a working "copy the request" command row instead.
+- The locale/region picker (we ship one locale) — replaced by a live platform-status link.
+- Their colour, fonts, logo, icons and copy. Provider/brand marks stay ours.
+- Accordion behaviour on desktop: our columns are always open, since there are only three short lists.
+
 ## Deliberately not copied / not built yet
 
 - No provider logos or marketing copy are used; provider marks are colour-hashed initials.
@@ -104,3 +144,7 @@ is drawn in CSS rather than copying their illustration.
 - Palette searches pages and models, not request logs or docs content.
 - Usage export is page-scoped until an export endpoint exists.
 - Provider health auto-polling and usage export remain in `docs/design/console-notes.md`.
+- The API reference is role-aware: anonymous readers get only the OpenAI-compatible surface, signed-in
+  users add the console and their own payment endpoints, and operator/infrastructure surfaces plus the
+  provider webhook are admin-only. The served Swagger UI and `/openapi.json` expose the same subset;
+  the complete document is committed in git and served to admins at `/admin/contract`.

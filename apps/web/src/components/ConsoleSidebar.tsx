@@ -17,6 +17,7 @@ export const WORKSPACE_NAV: readonly SidebarItem[] = [
   { route: 'keys', label: 'API keys', icon: 'key' },
   { route: 'credits', label: 'Credits', icon: 'card' },
   { route: 'usage', label: 'Usage', icon: 'chart' },
+  { route: 'docs', label: 'API docs', icon: 'book' },
 ] as const;
 
 export const ADMIN_NAV: readonly SidebarItem[] = [
@@ -87,6 +88,12 @@ const ICONS = {
     <>
       <circle cx="12" cy="8" r="4" />
       <path d="M4 21a8 8 0 0 1 16 0" />
+    </>
+  ),
+  book: (
+    <>
+      <path d="M4 5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2V5Z" />
+      <path d="M8 3v18M12 7h4M12 11h4" />
     </>
   ),
   logout: <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H3" />,
